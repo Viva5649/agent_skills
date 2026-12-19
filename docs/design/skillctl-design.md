@@ -7,7 +7,7 @@
 在两台 Mac 上统一管理从 GitHub 拉取的 skill：
 
 - 从 GitHub 仓库按需挑选 skill 安装，并能定期更新；
-- 同一个 skill 在 Claude Code、Codex 里是同一份内容、同一个名字；
+- 同一个 skill 在 Claude Code、Codex、Antigravity 里是同一份内容、同一个名字；
 - 重名在安装时被拦下，需要时用别名让两个 skill 共存；
 - 装哪些 skill 记在 agent_skills 仓库的清单里，新电脑 clone 仓库后一条命令装齐；
 - 任意一台 Mac 上的增删都能同步到另一台：主力机经 GitHub 分发，副机拷一个文件传回。
@@ -48,6 +48,7 @@
   ~/.agents/skills/<安装名>/                          skill 实体，Codex 读取
                         ▲ 软链接
   ~/.claude/skills/<安装名>                           Claude Code 读取
+  ~/.gemini/config/skills/<安装名>                    Antigravity 读取，只在有 ~/.gemini 的机器上建
 
   <工作 clone>/skills.json                             清单，随 agent_skills 仓库分发
 ```
@@ -80,6 +81,7 @@
 | `~/.local/share/agent-skills/repos/` | 仓库副本 | 不同步 | skillctl |
 | `~/.agents/skills/<安装名>/` | skill 实体和标记文件 `.skillctl.json` | 不同步 | skillctl |
 | `~/.claude/skills/<安装名>` | 指向上一行目录的软链接 | 不同步 | skillctl |
+| `~/.gemini/config/skills/<安装名>` | 同上，只在有 `~/.gemini`（装过 Antigravity）的机器上建 | 不同步 | skillctl |
 | `~/.local/bin/skillctl` | 指向工作 clone 里 `skillctl.py` 的软链接 | 不同步 | skillctl 首次运行时自动创建 |
 | `<工作 clone>/.opencode/agents/sync-readme.md` | README 自动更新用的 opencode agent：提示词和权限，模型用 opencode 的默认设置 | 经 GitHub 单向分发 | 主力机 |
 | `~/.local/share/agent-skills/update-readme.log` | 最近一次 opencode 运行的输出 | 不同步 | skillctl |
@@ -221,11 +223,11 @@ skill 条目和仓库版本分开记录时间，是为了让改名和升级互�
 
 接下来把每个有 `present` 条目的仓库副本切到清单记录的提交：副本不存在就浅 clone，缺的副本并发 clone；本地缺这个提交就只拉它一个；副本里已跟踪的文件有改动时不切换，报告后跳过这个仓库的条目；清单没有记录版本的，补记副本当前的提交。
 
-然后逐条处理 `present` 条目。下文用 T 表示 `~/.agents/skills/<安装名>`，用 L 表示 `~/.claude/skills/<安装名>`。
+然后逐条处理 `present` 条目。下文用 T 表示 `~/.agents/skills/<安装名>`，用 L 表示指向 T 的软链接：`~/.claude/skills/<安装名>`，以及有 `~/.gemini` 的机器上的 `~/.gemini/config/skills/<安装名>`。没装 Antigravity 的机器不创建 `~/.gemini`，只建前一个。
 
 | T 的现状 | skillctl 的动作 |
 |---|---|
-| 不存在 | 先做和 add 相同的名字检查：命名规范、保留名，以及 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` 里的同名目录（本条目自己装的 T 和指向 T 的 L 不算）。任何一项不过，T 和 L 都不装，报告名字冲突，免得几个工具里同名却是不同的 skill。当前项目的 skill 目录只在 add 时检查，sync 不看，结果不取决于在哪个目录运行。检查通过后，从副本复制该路径（排除 `.git`、`.DS_Store` 和 `node_modules`），把 SKILL.md 第一段 frontmatter 里的 `name:` 改成安装名，然后写入标记文件 |
+| 不存在 | 先做和 add 相同的名字检查：命名规范、保留名，以及 `~/.agents/skills`、`~/.claude/skills`、`~/.gemini/config/skills`（有 `~/.gemini` 时）、`~/.codex/skills` 里的同名目录（本条目自己装的 T 和指向 T 的 L 不算）。任何一项不过，T 和 L 都不装，报告名字冲突，免得几个工具里同名却是不同的 skill。当前项目的 skill 目录只在 add 时检查，sync 不看，结果不取决于在哪个目录运行。检查通过后，从副本复制该路径（排除 `.git`、`.DS_Store` 和 `node_modules`），把 SKILL.md 第一段 frontmatter 里的 `name:` 改成安装名，然后写入标记文件 |
 | 标记属于本条目，内容与标记里的哈希一致，提交号也与仓库版本一致 | 不做任何改动 |
 | 标记属于本条目，内容与哈希一致，但提交号不同 | 重新复制。另一台 update 之后本机 sync，走的就是这一条 |
 | 标记属于本条目，但内容与哈希不一致 | 不覆盖，报告 `modified locally` |
@@ -265,7 +267,7 @@ agent_skills 自己（工作 clone 的 origin 对应的仓库）例外：两个�
 - `skills.json` 有未提交的修改。在主力机上，说明还没提交推送；在副机上，说明还有改动没传回主力机；
 - 清单与本机的安装状态不一致，也就是需要运行 sync 的项，包括仓库没有记录版本、仓库副本或已装 skill 不在记录的版本；
 - 清单里的安装名不符合命名规范；
-- 名字冲突。扫描范围是 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`、Codex 自带 skill 所在的 `~/.codex/skills/.system`，以及当前目录下的 `.agents/skills` 和 `.claude/skills`，不归 skillctl 管的目录也包括在内。判断方法是按名字分组：同一组里的目录，解析软链接后是同一个目录，或者内容哈希完全相同，就不算冲突。所以全局 L 与 T 这一对，以及项目里两个 skill 目录中内容相同的那一对，都不会被误报；
+- 名字冲突。扫描范围是 `~/.agents/skills`、`~/.claude/skills`、`~/.gemini/config/skills`（有 `~/.gemini` 时）、`~/.codex/skills`、Codex 自带 skill 所在的 `~/.codex/skills/.system`，以及当前目录下的 `.agents/skills` 和 `.claude/skills`，不归 skillctl 管的目录也包括在内。判断方法是按名字分组：同一组里的目录，解析软链接后是同一个目录，或者内容哈希完全相同，就不算冲突。所以全局 L 与 T 这一对，以及项目里两个 skill 目录中内容相同的那一对，都不会被误报；
 - 被本地手改过的托管 skill；
 - 失效的软链接；
 - 目录名与 `name:` 不一致的 skill；
@@ -292,7 +294,7 @@ README 里的名单、计数和标记列由校验脚本 `scripts/check-readme-sy
 - **安装名必须符合 Agent Skills 规范**：1 到 64 个字符，只能包含小写字母、数字和连字符，不能以连字符开头或结尾，不能有连续的连字符。冒号和斜杠都不允许。
 - **默认安装名**：不带 `--as` 时，安装名取上游 SKILL.md 里的 `name:`。上游的 name 不符合规范时拒绝安装，要求你用 `--as` 指定。
 - **默认保留原名，按需加前缀**：不给所有 skill 统一加作者前缀。只有重名、命中保留名，或者是一整套含很多泛名的套件（例如 gstack、mattpocock）时，才加前缀。前缀优先用项目名或仓库名，例如 `gstack-`，不用作者账号名。
-- **先到先得**：已经装上的 skill，名字不会因为后来者而改变。新装的 skill 如果和清单里的 skill 同名，或者和 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` 里的已有目录同名，就拒绝安装；add 还会检查当前项目的 `.agents/skills` 和 `.claude/skills`。未托管的目录也算，所以副机上自己维护的 skill 同样会拦下新装的同名 skill，并提示用 `--as <项目或仓库简称>-<原名>` 起别名，或者用 `--prefix` 加前缀。
+- **先到先得**：已经装上的 skill，名字不会因为后来者而改变。新装的 skill 如果和清单里的 skill 同名，或者和 `~/.agents/skills`、`~/.claude/skills`、`~/.gemini/config/skills`（有 `~/.gemini` 时）、`~/.codex/skills` 里的已有目录同名，就拒绝安装；add 还会检查当前项目的 `.agents/skills` 和 `.claude/skills`。未托管的目录也算，所以副机上自己维护的 skill 同样会拦下新装的同名 skill，并提示用 `--as <项目或仓库简称>-<原名>` 起别名，或者用 `--prefix` 加前缀。
 - **add 和 sync 用同一套检查**：命名规范、保留名和三个全局目录的检查由同一个函数完成，add 选名时在此之外再检查清单、本次选中的其他项和当前项目目录。这样 add 拦得住的，sync 在另一台新装时也拦得住。
 - **`--prefix` 的规则**：
   - 安装名等于前缀加上游 `name:`；前缀末尾没有连字符时自动补上；

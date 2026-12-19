@@ -4,7 +4,8 @@
 清单是工作 clone 根目录的 skills.json，记录装哪些 skill、叫什么名字，
 以及每个上游仓库用哪个提交（两台机器因此装同一版本）。
 skill 实体装在 ~/.agents/skills/<安装名>/（Codex 读取），
-~/.claude/skills/<安装名> 是指向它的软链接（Claude Code 读取）。
+~/.claude/skills/<安装名> 是指向它的软链接（Claude Code 读取）；装了 Antigravity（有 ~/.gemini）的机器
+上，~/.gemini/config/skills/<安装名> 也是指向它的软链接。
 上游仓库浅 clone 在 ~/.local/share/agent-skills/repos/<owner>/<repo>/。
 
 只依赖 git 和 Python 3.9 标准库。README 有漂移时，设置了 SKILLCTL_UPDATE_README 的机器
@@ -62,6 +63,7 @@ DATA = HOME / ".local" / "share" / "agent-skills"
 REPOS = DATA / "repos"
 AGENTS_DIR = HOME / ".agents" / "skills"
 CLAUDE_DIR = HOME / ".claude" / "skills"
+GEMINI_DIR = HOME / ".gemini" / "config" / "skills"
 CODEX_DIR = HOME / ".codex" / "skills"
 CODEX_SYSTEM = CODEX_DIR / ".system"
 BIN_LINK = HOME / ".local" / "bin" / "skillctl"
@@ -574,9 +576,17 @@ def reserved_names():
     return names
 
 
+def link_dirs():
+    """放指向 T 的软链接 L 的目录。Antigravity 的目录只在本机有 ~/.gemini 时才算，免得在没装它的机器上凭空创建。"""
+    dirs = [CLAUDE_DIR]
+    if GEMINI_DIR.parent.parent.is_dir():
+        dirs.append(GEMINI_DIR)
+    return dirs
+
+
 def global_dirs():
     """本机所有项目都能看到的 skill 目录。"""
-    return [AGENTS_DIR, CLAUDE_DIR, CODEX_DIR]
+    return [AGENTS_DIR] + link_dirs() + [CODEX_DIR]
 
 
 def project_dirs():
@@ -707,15 +717,23 @@ def copy_skill(src, sid, name, commit):
     os.replace(tmp, target)
 
 
-def ensure_claude_link(name, report):
-    t, l = AGENTS_DIR / name, CLAUDE_DIR / name
-    if points_to(l, t):
-        return
-    if l.exists() or l.is_symlink():
-        report.problem(f"{name}: {l} is taken, did not link it to {t}")
-        return
-    CLAUDE_DIR.mkdir(parents=True, exist_ok=True)
-    l.symlink_to(t)
+def ensure_links(name, report):
+    t = AGENTS_DIR / name
+    for d in link_dirs():
+        l = d / name
+        if points_to(l, t):
+            continue
+        if l.exists() or l.is_symlink():
+            report.problem(f"{name}: {l} is taken, did not link it to {t}")
+            continue
+        d.mkdir(parents=True, exist_ok=True)
+        l.symlink_to(t)
+
+
+def remove_links(t):
+    """删除各个链接目录里指向 t 的软链接；不看 ~/.gemini 是否存在，残留的也一并清掉。"""
+    for d in (CLAUDE_DIR, GEMINI_DIR):
+        remove_link_to(d / t.name, t)
 
 
 def slot_taken(name, sid, report):
@@ -783,7 +801,7 @@ def install_entry(sid, entry, report):
                 copy_skill(src, sid, name, commit)
                 report.info(f"Reinstalled {name} at {commit[:7]}")
                 changed = True
-    ensure_claude_link(name, report)
+    ensure_links(name, report)
     return changed
 
 
@@ -791,7 +809,7 @@ def uninstall_dir(t, sid, name, report, reason):
     """删除 skillctl 安装的目录 t 及指向它的软链接；手改过的保留。"""
     if t.is_symlink():
         t.unlink()
-        remove_link_to(CLAUDE_DIR / t.name, t)
+        remove_links(t)
         report.info(f"{reason} {name}")
         return
     mk = read_marker(t)
@@ -801,7 +819,7 @@ def uninstall_dir(t, sid, name, report, reason):
         report.problem(f"{t.name}: modified locally, not removed")
         return
     shutil.rmtree(t)
-    remove_link_to(CLAUDE_DIR / t.name, t)
+    remove_links(t)
     report.info(f"{reason} {t.name}")
 
 
@@ -1357,13 +1375,14 @@ def openskills_source(directory):
 
 
 def unmanaged_skills():
-    """列出两个全局目录里不归 skillctl 管的 skill。
+    """列出各个全局目录里不归 skillctl 管的 skill。
 
     返回 {名字: (所在目录, 说明, 建议的 add 命令或 None)}。
     """
     managed = set(managed_dirs())
     found = {}
-    for label, base in (("~/.agents/skills", AGENTS_DIR), ("~/.claude/skills", CLAUDE_DIR)):
+    for label, base in (("~/.agents/skills", AGENTS_DIR), ("~/.claude/skills", CLAUDE_DIR),
+                        ("~/.gemini/config/skills", GEMINI_DIR)):
         if not base.is_dir():
             continue
         for p in sorted(base.iterdir()):
@@ -1422,7 +1441,7 @@ def check_issues():
         if not valid_name(name):
             issues.append(f"{sid}: install name {name!r} breaks the naming rules")
             continue
-        t, l = AGENTS_DIR / name, CLAUDE_DIR / name
+        t = AGENTS_DIR / name
         rdir = repo_dir(split_id(sid)[0])
         if e.get("link"):
             if not points_to(t, rdir):
@@ -1437,8 +1456,11 @@ def check_issues():
                 issues.append(f"{name}: modified locally")
             elif mk.get("commit") != pin_of(manifest, split_id(sid)[0]):
                 issues.append(f"{name}: installed version differs from the pinned version; run skillctl sync")
-        if t.exists() and not points_to(l, t):
-            issues.append(f"{name}: {l} does not point to {t}")
+        if t.exists():
+            for d in link_dirs():
+                l = d / name
+                if not points_to(l, t):
+                    issues.append(f"{name}: {l} does not point to {t}")
     for p, sid in managed_dirs().items():
         e = manifest["skills"].get(sid)
         if e is None:

@@ -277,6 +277,22 @@ class InstallTest(Base):
         self.assertIn("source unknown", unmanaged)
         self.assertNotIn("alpha", unmanaged)
 
+    def test_gemini_links_only_with_antigravity(self):
+        gemini = self.m.home / ".gemini" / "config" / "skills"
+        t = self.m.agents / "alpha"
+        self.ok(self.m, "add", "acme/tools", "--skill", "alpha")
+        self.assertFalse((self.m.home / ".gemini").exists())
+
+        (self.m.home / ".gemini").mkdir()
+        rc, out = self.m.run("check")
+        self.assertIn(f"{gemini / 'alpha'} does not point to {t}", out)
+        self.ok(self.m, "sync")
+        self.assertEqual(os.readlink(str(gemini / "alpha")), str(t))
+        self.check_clean(self.m)
+
+        self.ok(self.m, "remove", "alpha")
+        self.assertFalse((gemini / "alpha").is_symlink())
+
     def test_bin_link_not_overwritten(self):
         link = self.m.home / ".local" / "bin" / "skillctl"
         link.parent.mkdir(parents=True)

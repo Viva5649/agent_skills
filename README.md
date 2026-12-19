@@ -5,7 +5,7 @@
 本文档记录本机（macOS）当前的 skill 全貌，分三层：仓库自建、全局安装、项目级。全局安装的 skill 由 [`skillctl`](#六用-skillctl-管理全局-skill) 按仓库根目录的 `skills.json` 安装，来源仓库以它为准。
 
 - 自建 skill：18 个（`skills/`）
-- 全局安装：72 个（`~/.agents/skills/`，`~/.claude/skills/` 下是指向它的软链接）
+- 全局安装：73 个（`~/.agents/skills/`，`~/.claude/skills/` 和 `~/.gemini/config/skills/` 下是指向它的软链接）
 - 项目级：6 个（`personal_ai_infrastructure/.claude/skills/`）
 - 外部聚合：7 个仓库，共 200 个 skill（`third_party/`）
 
@@ -22,7 +22,7 @@
 | `create-system-diagram` | 创建、更新和检查 HTML/SVG 架构图、流程图与数据流图，先选图类型，再按内容启用多视角、性能、资源、配置差异与交互规则，默认交付静态 HTML | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `creator-signal-digest` | 创作者信号雷达周报。扫描中文圈/英语圈 AI 创作者账号，筛选 AI 实操与副业信号 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ❌ |
 | `deep-research-with-verification` | 带独立事实核查的深度研究。完整复用 `hv-analysis` 的研究流程，初稿后追加独立核查与修复，以 Markdown 交付 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
-| `dispatch-codex-worker` | 让主控 agent 担任架构师与验收员，通过任务契约把编码、重构、缺陷修复和只读调研派发给本地 Codex CLI，独立审查 diff 并按需返工 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ❌ |
+| `dispatch-codex-worker` | 让主控 agent 担任架构师与验收员，通过任务契约把编码、重构、缺陷修复和只读调研派发给本地 Codex CLI，独立审查 diff 并按需返工 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `execute-tickets` | 按依赖顺序执行已准备好的实现 ticket，逐张实现、验证、评审，支持多仓库和中断后续跑 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `explain-concept` | 概念通俗讲解与可视化。输出生活化例子、记忆方法，适合时按概念结构选 mermaid / SVG / HTML 出图 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ❌ |
 | `optimize-docs-readability` | 长文可读性优化。起草或大改面向人的长文后，或要求优化已有文档时，直接修复并列出问题清单，中文文档的用词和排版交给 `tech-doc-style-chinese`；只要求审阅时只给问题和改写建议 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
@@ -42,7 +42,7 @@
 
 ## 二、全局安装 skill（`~/.agents/skills/` 与 `~/.claude/skills/`）
 
-对所有项目生效，Claude Code 和 Codex 看到的是同一份。除 `ego-browser` 外，都由 skillctl 安装，见「六」。
+对所有项目生效，Claude Code、Codex 和 Antigravity 看到的是同一份。除 `ego-browser` 外，都由 skillctl 安装，见「六」。
 
 「`third_party/` 收录」列说明这个 skill 的**上游仓库**在本仓库里能不能直接翻到源码：
 
@@ -79,6 +79,7 @@
 | `audit-docs-landscape` | 仓库级文档全景审计 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
 | `write-implementation-tickets` | 把规格拆成可独立执行的实现 ticket | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
 | `execute-tickets` | 按依赖顺序执行实现 ticket | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
+| `dispatch-codex-worker` | 主控 agent 把编码任务派发给本地 Codex CLI 并独立验收 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
 | `create-system-diagram` | 创建、更新和检查 HTML/SVG 架构图、流程图与数据流图，先选图类型再按内容启用多视角、性能与配置差异等规则 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
 
 ### 信息获取 / 研究
@@ -274,7 +275,7 @@ personal_ai_infrastructure 仓库的 `run-maintenance` 每天也会调一次校�
 
 ## 六、用 skillctl 管理全局 skill
 
-[`scripts/skillctl.py`](scripts/skillctl.py) 从 GitHub 拉取 skill，装到 `~/.agents/skills/<安装名>/`（Codex 读取），并在 `~/.claude/skills/<安装名>` 建软链接（Claude Code 读取）。只依赖 git 和系统自带的 Python 3.9 以上版本。第一次运行时会自动创建 `~/.local/bin/skillctl`，之后直接用命令名。
+[`scripts/skillctl.py`](scripts/skillctl.py) 从 GitHub 拉取 skill，装到 `~/.agents/skills/<安装名>/`（Codex 读取），并在 `~/.claude/skills/<安装名>`（Claude Code 读取）和 `~/.gemini/config/skills/<安装名>`（Antigravity 读取，只在有 `~/.gemini` 的机器上建）建软链接。只依赖 git 和系统自带的 Python 3.9 以上版本。第一次运行时会自动创建 `~/.local/bin/skillctl`，之后直接用命令名。
 
 装哪些 skill、叫什么名字、每个上游仓库用哪个提交，都记在仓库根目录的 `skills.json` 里。它只通过命令修改，不要手工编辑。
 
@@ -286,6 +287,7 @@ personal_ai_infrastructure 仓库的 `run-maintenance` 每天也会调一次校�
 | `~/.local/share/agent-skills/repos/<owner>/<repo>/` | 上游仓库的本机副本，浅 clone，只含清单记录的那个提交 |
 | `~/.agents/skills/<安装名>/` | skill 实体，内含标记文件 `.skillctl.json` |
 | `~/.claude/skills/<安装名>` | 指向上一行目录的软链接 |
+| `~/.gemini/config/skills/<安装名>` | 同上，只在有 `~/.gemini` 的机器上建 |
 
 本仓库 `third_party/` 下的子仓库只用来阅读上游源码，不参与安装。
 
@@ -297,7 +299,7 @@ personal_ai_infrastructure 仓库的 `run-maintenance` 每天也会调一次校�
 2. **只动自己装的东西。** 靠标记文件 `.skillctl.json`，或指向仓库副本的软链接，认出哪些是 skillctl 装的。未托管的 skill 不改、不删、不写进清单，只列出来。
 3. **不覆盖你的改动。** 手改过的 skill 只报告，不覆盖也不删除；仓库副本有改动时不切换版本。
 4. **名字先到先得，所有入口用同一套判断。** 已经装上的 skill 不会因为后来者改名。add 和 sync 新装前调用同一个检查，不过就两处都不装；结果不取决于在哪个目录运行，当前项目的 skill 目录只在 add 时额外检查。
-5. **几个 Agent 看到同一份。** 实体放在 `~/.agents/skills`，`~/.claude/skills` 里是指向它的软链接，SKILL.md 的 `name:` 改写成安装名。
+5. **几个 Agent 看到同一份。** 实体放在 `~/.agents/skills`，`~/.claude/skills` 和 `~/.gemini/config/skills` 里是指向它的软链接，SKILL.md 的 `name:` 改写成安装名。
 6. **版本可复现。** 清单为每个上游仓库记录一个提交，两台电脑装同一版本。只有 update 会升级已用的仓库；add 一个新仓库时取默认分支的最新提交。
 7. **合并不丢改动。** skill 条目和仓库版本分开逐条合并，取 `updated_at` 较晚的一条，删除留下 `removed` 记录。只有主力机推送，副机靠拷文件把清单传回。
 8. **失败只影响出问题的那一项。** 单个 skill 或仓库出错只报告它自己，其余照常完成；网络卡住时会超时退出，不会一直挂着。
@@ -329,11 +331,11 @@ add 一个清单里还没有的仓库时，取默认分支的最新提交并记�
 
 ### 命名规则
 
-- 默认沿用上游的 name。安装时会拦截四种情况：和清单里的 skill 重名；和本机已有目录重名，`~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` 和当前项目的 skill 目录都算，清单之外的也算；命中保留名（常见泛名、Claude Code 和 Codex 自带的 skill 名）；不符合 Agent Skills 命名规范。
+- 默认沿用上游的 name。安装时会拦截四种情况：和清单里的 skill 重名；和本机已有目录重名，`~/.agents/skills`、`~/.claude/skills`、`~/.gemini/config/skills`（有 `~/.gemini` 时）、`~/.codex/skills` 和当前项目的 skill 目录都算，清单之外的也算；命中保留名（常见泛名、Claude Code 和 Codex 自带的 skill 名）；不符合 Agent Skills 命名规范。
 - 遇到重名时用 `--as` 起别名，或用 `--prefix` 加前缀，前缀优先用项目名。交互安装一次选了多个时，先问要不要统一加前缀，加完仍冲突的逐个提示输入别名，直接回车跳过这一个；非交互安装跳过冲突的那个，其余照装。
 - 已经装上的 skill 不会因为后来者改名；安装名写进 SKILL.md 的 `name:`，所以两个工具里看到的名字一致。
 - 手改过的 skill 不会被 sync、update、remove 覆盖或删除，只会被报告，`skillctl list` 里显示为 `modified`。skill 自己的 `.gitignore` 忽略的文件不算手改，比如它运行时生成的缓存和下载的二进制。
-- sync 新装清单里的 skill 时做同样的检查：命名规范、保留名，以及 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` 里的同名目录。任何一项不过就两处都不装，只报告冲突，你自己的 skill 保持原样。当前项目的 skill 目录只在 add 时检查，sync 不看，免得装不装取决于在哪个目录运行。已经装上的 skill 不再重新检查，之后出现的同名目录由 `skillctl check` 报告。
+- sync 新装清单里的 skill 时做同样的检查：命名规范、保留名，以及 `~/.agents/skills`、`~/.claude/skills`、`~/.gemini/config/skills`（有 `~/.gemini` 时）、`~/.codex/skills` 里的同名目录。任何一项不过就两处都不装，只报告冲突，你自己的 skill 保持原样。当前项目的 skill 目录只在 add 时检查，sync 不看，免得装不装取决于在哪个目录运行。已经装上的 skill 不再重新检查，之后出现的同名目录由 `skillctl check` 报告。
 
 ### 在新电脑上安装
 
