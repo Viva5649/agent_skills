@@ -27,6 +27,8 @@ authority or create another acceptance owner.
   Never overlap implementation workers with Standards or Spec reviewers.
 - Let the same supervisor classify and repair review findings. Do not dispatch an
   implementation worker after review begins.
+  The optional resumed single-writer host execution backend exception follows
+  `review-mechanics.md` §Host execution backend.
 
 ## Admit one work package
 

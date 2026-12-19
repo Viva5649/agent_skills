@@ -54,9 +54,10 @@ After all implementation tickets are staged, use an explicitly validation-only t
    is not a code-review finding. Broken verification or missing prerequisites are.
 3. Validate the selected `final_review` or `final_assurance` event with
    `review_budget.py` under `review-budget.md`. After both axes finish, or ticket
-   coverage is verified, run the optional CE review below once, verify index/report hashes and HEAD/index/tree/
-   snapshot identities, and freeze the combined finding set. Record the actual
-   result, including CE blockers; reused coverage is not a new reviewer PASS.
+   coverage is verified, apply the CE tier rules below, verify index/report hashes
+   and HEAD/index/tree/snapshot identities, and freeze the combined finding set.
+   Record the actual result, including CE blockers. When reusing ticket
+   coverage, record the applicable `final_assurance` outcome.
    Batch accepted findings by original
    owner and compatible scope; the orchestrator routes serial repairs with fresh
    `<ticket>/final-fix-N/pre`, never the original ticket baseline. Complete focused
@@ -117,8 +118,10 @@ re-triggered on an unrelated sub-fix, as defined in `supervisor-protocol.md`. Ex
 
 ## Reuse ticket assurance when integration is already covered
 
-The final-gate supervisor checks coverage before dispatching the integration
-discovery review. Reuse is allowed only when all of these facts are proved:
+The final-gate supervisor applies the `Delivery tier` in `review-policy.md`
+before checking coverage. Require an integration discovery review with separate
+Standards and Spec reports for `release-critical` and eligible `experiment` changes.
+For the `standard` route, reuse is allowed only when all of these facts are proved:
 
 - The run has exactly one implementation ticket and no other ticket activity.
   Its accepted Standards/Spec reports, or eligible micro inspection, are valid
@@ -187,8 +190,17 @@ prove that the required content and references were updated.
 
 ## Optional feature review with `ce-code-review`
 
-The final-gate supervisor resolves `ce-code-review` from the session skill
-catalog or configured skill locations. If absent, record an unavailable-skill
+For `Delivery tier: experiment`, the final-gate supervisor verifies all
+eligibility conditions in `review-policy.md` against the cumulative candidate.
+When eligible, skip `ce-code-review` by default and record
+`skipped-by-delivery-tier: experiment` in the existing final-review evidence.
+The skip does not block feature acceptance. If the experiment is ineligible,
+apply the `standard` supplemental review rules and resolve any authority
+violation under `review-policy.md`.
+
+When the tier calls for supplemental review, the final-gate supervisor resolves
+`ce-code-review` from the session skill catalog or configured skill locations.
+If absent, record an unavailable-skill
 skip in the existing final-review evidence and continue. If present, read its
 resolved `SKILL.md` and invoke it once in report-only `mode:agent`, after the
 initial integration Standards/Spec reports or verified ticket coverage, and
@@ -204,19 +216,23 @@ member's staged patch and verified identity under `multi-repository.md`.
 Explicitly replace CE's ref-based scope discovery and ref-only scope-signal
 helper with these verified snapshot inputs; never substitute its default
 branch/HEAD-to-working-tree diff, which would include protected user edits.
-If the installed scope helper cannot size supplied patches, pass supported
-`depth:full` rather than estimating its signals. Keep CE's remaining review and
-validation stages, including criteria mapping. Use the verified changed-path
-manifest and patch as reviewer-selection risk inputs; unavailable helper facts
-remain unknown, and declared packs still come from the existing CE config.
+If the installed scope helper cannot size supplied patches, use supported
+`depth:focused` under `standard` (the default), or `depth:full` under
+`release-critical` or on an explicit authority request for full depth. When the
+installed skill exposes only `depth:auto` and `depth:full`, use `depth:auto`
+for the `standard` fallback and record the unsupported focused override and
+actual depth in the existing final-review evidence. Keep CE's remaining review
+and validation stages, including criteria mapping. Use the verified changed-path
+manifest and patch as reviewer-selection risk inputs. Leave unavailable helper
+facts unknown and resolve declared packs from the existing CE config.
 Apply the integration scope and finding policy in `review-mechanics.md`;
 live files are context only, and HEAD/index stay read-only.
 
 Retain CE's complete receipt as a separate report in the existing ignored
 final-review artifacts, copying its returned receipt there when needed. Record
 its path, SHA-256, reviewed snapshot identity and coverage. Failed, incomplete
-or scope-mismatched CE output blocks feature acceptance; only absence permits
-skipping. The orchestrator verifies the receipt and snapshot before repair.
+or scope-mismatched CE output blocks feature acceptance. The orchestrator
+verifies the receipt and snapshot before repair.
 
 Freeze source-qualified CE finding IDs with the integration findings and apply
 `review-policy.md` to the combined set. For each original owning ticket, the

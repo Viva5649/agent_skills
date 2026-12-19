@@ -8,6 +8,10 @@ compatibility: Requires Git, Python 3.10+, local Markdown tickets following the 
 
 Execute one feature's agent-ready tickets serially. Preserve the quality benefit of one fresh context per ticket without requiring the user to open each task manually.
 
+`Delivery tier` (`experiment`, `standard`, `release-critical`, default `standard`)
+sets assurance under `references/review-policy.md` and `references/final-gate.md`.
+Optional `Host execution backend` bindings follow `references/review-mechanics.md`.
+
 Resolve `<execute-tickets-skill-root>` to this `SKILL.md`'s absolute parent.
 Run every bundled script from this root, never from a repository-local path.
 
@@ -49,8 +53,8 @@ the only ticket owner and must integrate the complete delta and run full ticket-
 scoped verification itself. Default to one worker; allow two in parallel only
 under the bundled independence proof. End all workers before assurance review.
 For discovery, the supervisor starts fresh Standards and Spec reviewers in
-parallel; closure reuses each original reviewer under `review-policy.md`. The
-supervisor fixes findings itself.
+parallel by default. Closure follows `references/review-policy.md`. The
+supervisor owns finding repairs, including when a host backend performs edits.
 
 ## Non-negotiable execution model
 
@@ -184,6 +188,14 @@ reported document-deletion audit path/hash and supplies it as reviewer content.
 The audit is evidence about deleted responsibilities; it does not replace the
 complete patch or the ticket's positive documentation acceptance.
 
+For an eligible `experiment`, the supervisor directly inspects the complete
+immutable candidate delta after ticket-scoped checks and audits pass. The
+supervisor binds the inspection and checks to the snapshot in the existing
+acceptance evidence. The orchestrator verifies that evidence and snapshot, then
+releases protected staging without a `review_complete` status or reviewer
+dispatch. If eligibility fails, require `standard` or `high-risk` assurance
+before staging under `references/review-policy.md`.
+
 For micro assurance, the orchestrator now inspects the complete patch and checks,
 revalidates every micro eligibility condition in `references/review-policy.md`,
 verifies the snapshot, and either accepts it or escalates the lane. It does not
@@ -193,7 +205,7 @@ protected staging. Standard and high-risk assurance continue below.
 
 ### 4. Run assurance-lane code review
 
-Skip this section for an accepted micro snapshot.
+Skip this section for an accepted experiment inspection or micro snapshot.
 Follow `references/review-mechanics.md` exactly. It defines the immutable
 artifacts, `mattpocock-code-review` adaptation, reviewer inputs, separated reports, and
 post-review snapshot verification for this index-based workflow.
@@ -211,6 +223,7 @@ The same supervisor owns repairs under `references/review-policy.md`; it
 classifies scope relation, authority and repair class before editing. Preserve
 frozen findings and route out-of-scope, untouched and authority-blocked results
 through that policy. Do not delegate review repairs to a new worker.
+The optional resumed single-writer backend follows `references/review-mechanics.md`.
 
 Any repository edit invalidates the prior snapshot. Rerun affected verification,
 capture `review-N` and provide verified per-path hashes and prior reports under
@@ -228,8 +241,8 @@ Statistics remain optional. Stage only a candidate with completed assurance.
 
 ### 6. Stage the accepted ticket
 
-Bind `final_acceptance_snapshot` to the existing immutable directory used by the
-accepted micro inspection or the last passing Standards/Spec round, or its
+Bind `final_acceptance_snapshot` to the immutable directory for the accepted
+experiment or micro inspection, the last passing Standards/Spec round, or its
 verified protected-state rebinding under `references/working-tree-drift.md`.
 Do not recapture a cosmetically named final snapshot. Immediately before staging,
 verify that same snapshot again. Then let the orchestrator stage exactly its
@@ -295,6 +308,8 @@ The orchestrator performs this step only after the implementation ticket's accep
 The completion record distinguishes implementation/staging, acceptance, and
    delivery facts under `references/final-gate.md`, with evidence references and
    exact user dispositions. It is not a second copy of gate results.
+   For an accepted `experiment` inspection, use `not required: experiment` for
+   both review axes and retain the passing inspection as acceptance evidence.
 
 3. Run `ticket_state.py show` and require exact output `done`. Require `git diff --cached --check` to pass. Verify that the ticket contains exactly one completion record naming the same accepted-content index hash and the passing assurance outcome. A ticket that began in micro says both review axes were not required; a post-review micro repair retains the prior reports and records each frozen finding's `closed-by-micro-inspection` disposition and repair snapshot instead of relabelling the prior reports as PASS.
 4. Append exactly one compact row for the accepted ticket to
@@ -305,6 +320,7 @@ The completion record distinguishes implementation/staging, acceptance, and
    `Consumes`/`Produces`, shared state/resource/cleanup owners and ordering rows,
    review outcome/report path/hash, deviations (including documentation updates,
    pending fact-update owners/gates or the no-update reason), and owned final-gate declarations.
+   For an accepted `experiment` inspection, reference its evidence in the review row.
    Verify the row against retained artifacts and record the new index SHA-256.
    Consume structured command outputs for identities and outcomes rather than
    manually transcribing them. When several remaining evidence files need
@@ -416,7 +432,7 @@ critical cross-ticket witnesses, then verified ticket-assurance reuse or
 cumulative review and its repairs before
 the remaining full acceptance matrix. Count applicable earlier results once;
 review PASS alone is not feature acceptance. After the coverage decision or integration discovery,
-invoke available `ce-code-review` once under that reference, then close its
+apply the `ce-code-review` tier rules in that reference, then close any
 blocking findings before feature acceptance. Do not add CE review to individual
 tickets. After targeted repair review,
 apply the single-owner closeout criteria before scheduling cumulative closure. Do not load or execute that

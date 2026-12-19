@@ -2,7 +2,7 @@
 
 > 本文描述当前仓库中 `write-implementation-tickets` 的设计思路、职责边界和实现机制。
 > 运行时行为仍以 [SKILL.md](../../skills/write-implementation-tickets/SKILL.md)、`references/` 下的合同以及
-> `scripts/review_manifest.py`、`scripts/admission_state.py` 为准；本文是解释性文档，
+> `scripts/review_manifest.py`、`scripts/admission_state.py`、`scripts/manifest_lib.py`、`scripts/tracker_paths.py` 为准；本文是解释性文档，
 > 不替代这些权威输入。
 
 ## 1. 一句话定位
@@ -63,8 +63,8 @@
 | --- | --- |
 | 输入 | 一个权威 `<spec-dir>/spec.md`、适用的 `AGENTS.md`/标准/ADR/领域文档、当前代码与测试、已存在 ticket 和完成证据 |
 | 输出 | `<tickets-dir>/<NN>-<slug>.md` 下按 blocker-first 顺序排列的 `ready-for-agent` ticket，以及 `<spec-dir>/implementation-ticket-admission.json` |
-| 持久化行为 | 写最终 ticket 和 admission receipt；review report、candidate manifest、decision record、dispatch evidence 放在 `/tmp` |
-| 不负责 | 实现 ticket、运行整套执行工作流、改变 ticket 为 `done`、stage、commit 或 push |
+| 持久化行为 | 写最终 ticket 和 admission receipt；spec、ticket 与 receipt 均属过程文档，按内容哈希寻址，可为 tracked、untracked 或被 `.gitignore` 忽略，不要求追踪或暂存；review report、candidate manifest、decision record、dispatch evidence 放在 `/tmp` |
+| 不负责 | 实现 ticket、调用通用 `to-tickets` 作为中间步骤、运行整套执行工作流、改变 ticket 为 `done`、stage、commit 或 push |
 | 下游 | 可交给 `execute-tickets`，但作者 skill 不依赖后者必须安装 |
 | 失败策略 | 权威来源、owner、接口、公共行为或 review 证据不确定时停止，不用推断补齐 |
 | 完成含义 | 当前 `spec.md` authority body 与全部 ticket bytes 已被 `admitted-by-review` 或 `admitted-by-user` receipt 精确覆盖并可交给 fresh executor；不等于 feature 已实现、运行时验证、stage、commit 或部署 |
@@ -74,6 +74,7 @@
 只有前置结果会改变设计、owner 或执行条件，且确有交接需要时，才单独安排证据票。
 尚不能确定实现合同时，author 明示受影响要求、剩余实现工作及恢复条件，不将研究图称为完整实现图。
 明确的安全与前置证据门禁仍按 authority 执行。
+此外，author 不得调用通用 `to-tickets` 作为中间步骤；对于后续无依赖交接的孤立小改动，若用户未要求拆票可直接实现，不因已有已完成的 ticket 图就重开它。
 
 author 在读取 feature 文件前，先读取目标仓库的 `docs/agents/issue-tracker.md`。tracker 决定
 spec 目录 `<spec-dir>` 与 ticket 目录 `<tickets-dir>` 的放置位置和嵌套结构；ticket 不必位于
@@ -112,8 +113,7 @@ production/test-only scope、scope closure 和 verification，都属于这类机
 
 ```mermaid
 flowchart TD
-    A["读取 bundled contract 与目标仓库规则"] --> AM["追加 authoring_started"]
-    AM --> B["读取 spec、ADR、领域文档、代码与测试"]
+    A["读取 bundled contract 与目标仓库规则"] --> B["读取 spec、ADR、领域文档、代码与测试"]
     B --> C["建立私有 implementation map；区分事实、推断和未知"]
     C --> C1["为关键推断指定 decisive check；bug 建立可证伪 failure model"]
     C1 --> D["设计 tracer-bullet ticket DAG；拒绝 semantic epic"]
@@ -216,6 +216,7 @@ reviewer 负责从磁盘重新读取最终 ticket、权威文档和 live working
 
 reviewer 必须是无 authoring 历史的新上下文，只读仓库，不得创建、修改、删除、stage 或重命名仓库文件。
 它只产出 `PASS`、`PASS_WITH_CORRECTIONS`、`FAIL` 或 `INVALIDATED`，不创建、更新或解释 admission receipt。
+在支持的宿主环境中，可通过可选的 `Host execution backend` 使用隔离的外部只读 runner 替代内置 sub-agent，须满足同等约束：零继承对话历史、工作区只读、报告与初始 manifest 写入 `/tmp/write-implementation-tickets/<feature>/review-<N>/`，并在 author 拥有的 `dispatch.json` 中记录唯一 host-returned reviewer identifier。
 
 ### 5.4 确定性工具
 
@@ -250,7 +251,7 @@ reviewer 必须是无 authoring 历史的新上下文，只读仓库，不得创
 
 ### 6.2 不平均冲突
 
-如果目标仓库 overlay 要求 `Status: resolved`，而 bundled contract 只允许
+如果目标仓库 overlay 要求 `Status: resolved`（或把 `triage` 角色、wayfinding 的 `claimed`/`resolved` 状态混入 implementation ticket），而 bundled contract 只允许
 `ready-for-agent` 和 `done`，author 必须停止，不能发明一个兼容两者的新状态。
 相同原则适用于 owner、公共接口和行为语义：来源冲突时暴露冲突，不拼接一个折中设计。
 
@@ -300,6 +301,14 @@ display_title: 需求看板
 这属于协议保证（§13.6）：需求的可观察行为只能写在 authority body，
 `display_title` 是标签而不是要求，reviewer 会在 exhaustive 轮次核对 ticket 是否引用了它。
 
+### 6.5 `Delivery tier`（可选交付档位）
+
+`spec.md` authority body 可选声明 `Delivery tier: experiment`、`Delivery tier: standard` 或 `Delivery tier: release-critical`（例如放在 `## 1. Authority and scope` 下），不得写入 presentation block，受既有 `authority_sha256` 覆盖：
+
+- **`experiment`**：要求 spec 明确声明默认关闭开关、零公开 API/ABI 变更、不合入默认生产路径（适用于有界性能摸高或原型实验）。若 spec 满足这些条件但省略了声明，author 在首份提案中提议 `Delivery tier: experiment`；确认后在 candidate hashing 之前写入 spec authority body。
+- **`standard`**：省略时的默认值，适用于常规功能与生产变更；普通功能无需向用户询问，既有未声明该字段的 spec 与 ticket 继续有效。
+- **`release-critical`**：适用于改动默认生产路径、公开 API/ABI、并发/生命周期或跨进程协议的高风险任务，要求下游执行完整双轴与全深度补充评审。
+
 ## 7. 合同分层
 
 skill 将不同稳定度的规则拆成多个文件，而不是把所有内容塞入一份 prompt：
@@ -313,9 +322,12 @@ skill 将不同稳定度的规则拆成多个文件，而不是把所有内容�
 | 验证可实现性合同 | [references/verification-realizability.md](../../skills/write-implementation-tickets/references/verification-realizability.md) | production producer、legal fixture、reachability、oracle、observation、absence detector 与 counterfactual probe |
 | author review 协议 | [references/author-review-protocol.md](../../skills/write-implementation-tickets/references/author-review-protocol.md) | 三档开轮选择、每个 authority version 唯一 reviewer、`PASS_WITH_CORRECTIONS` continuity 与 delta/epoch 预算 |
 | review 合同 | [references/repository-alignment-review.md](../../skills/write-implementation-tickets/references/repository-alignment-review.md) | reviewer 隔离、输入、finding 分类、delta 触达闭包与 `delta_reach`、一次性结果格式 |
-| admission 与 handoff 协议 | [references/admission-and-handoff.md](../../skills/write-implementation-tickets/references/admission-and-handoff.md) | candidate hash、review/user admission、receipt 验证与最终报告 |
+| admission 与 handoff 协议 | [references/admission-and-handoff.md](../../skills/write-implementation-tickets/references/admission-and-handoff.md) | candidate hash、review/user admission、receipt 验证与最终报告（含验证直通零 reviewer 披露、禁止计数作质量代理、按需推荐 `execute-tickets`） |
+| 可选阶段耗时说明 | [references/authoring-timing.md](../../skills/write-implementation-tickets/references/authoring-timing.md) | 可选 `timing.json` 诊断协议，缺失或失败不阻塞主流程 |
 | 确定性状态工具 | [scripts/review_manifest.py](../../skills/write-implementation-tickets/scripts/review_manifest.py) | 精确文件 manifest 的 `capture`、`verify`、`closure` 和 `delta` |
 | 准入状态工具 | [scripts/admission_state.py](../../skills/write-implementation-tickets/scripts/admission_state.py) | authority candidate 的 `candidate`、review/user decision 的 `admit` 与 receipt 的 `verify` |
+| 共享字节冻结原语 | [scripts/manifest_lib.py](../../skills/write-implementation-tickets/scripts/manifest_lib.py) | presentation block 解析、SHA-256、仓库边界校验与 `authority_sha256` 兼容计算 |
+| tracker 路径解析校验 | [scripts/tracker_paths.py](../../skills/write-implementation-tickets/scripts/tracker_paths.py) | 校验 `--spec-dir`/`--tickets-dir`，存在 `docs/agents/issue-tracker.md` 时禁止省略并拒绝路径逃逸 |
 | 行为评估 | `evals/evals.json` | 用对话场景检查 skill 是否做出正确判断 |
 | 代码测试 | `tests/` | 检查合同可移植性和 manifest 工具的 fail-closed 行为 |
 
@@ -331,7 +343,7 @@ skill 将不同稳定度的规则拆成多个文件，而不是把所有内容�
 
 | 阶段 | 加载内容 |
 | --- | --- |
-| 解析目标仓库输入前 | `local-markdown-contract.md` |
+| 解析目标仓库输入前 | `local-markdown-contract.md`（可选 `authoring-timing.md`） |
 | 建 implementation map 和 ticket graph 前 | `ticket-boundaries-and-verification-preflight.md` |
 | 写完整 ticket contract 前 | `ticket-template.md`、`verification-realizability.md` |
 | 候选 ticket 已写入、review dispatch 前 | `author-review-protocol.md`、`repository-alignment-review.md` |
@@ -369,9 +381,9 @@ author 在正式 ticket 之前维护一份私有 implementation map，每个 req
 | `Consumes` | 说明当前代码或 blocker 必须先提供什么接口/证据 |
 | `Produces` | 说明后续 ticket 或 caller 能消费什么确定合同 |
 | `Verification` | 把行为绑定到稳定 seam、已有确定性检查或真实 target-runtime interaction protocol，并记录适用的 producer、legal fixture、reachability、oracle、observation 与 absence detector |
-| `Constraints` | 记录非目标、state budget、兼容性、ticket checks 和 feature final gates |
-| `Evidence status` | 区分直接事实、证据支持的推断和未知；关键推断附决定性证伪检查 |
-| `Failure model` | 仅对 bug/regression 记录 reproduction、causal owner、falsifier 和 re-diagnosis condition |
+| `Constraints` | 记录非目标、state budget、兼容性、baseline preflight、ticket checks、feature final gates 与 reusable-gate assessment |
+
+在此 11 项核心字段之外，author 还需在 map 中区分直接事实、证据支持的推断与未知（为关键推断指定决定性证伪检查），并对 bug/regression 单独记录 reproduction、causal owner、falsifier 和 re-diagnosis condition 的 failure model。
 
 涉及业务层与 engine/provider 边界时，author 沿真实调用方、能力接口、Adapter、SDK 检查职责和类型。检查覆盖请求、结果、callback、错误及可达的嵌套类型，结论写入现有 owner/interface 行。用一个合理替代实现检验哪些调用方会受影响，不要求实现第二个 provider 或注册表。
 
@@ -531,7 +543,7 @@ ticket 才能使用 `whole-document`，并引用该 authority；“清理过时�
 
 `Consumes` 描述进入 ticket 前已经存在或 blocker 产出的合同；
 `Produces` 描述 dependant/caller 将获得的合同。没有 cross-ticket interface 时也要说明沿用哪个现有接口，
-避免通过沉默制造隐式依赖。
+避免通过沉默制造隐式依赖。涉及错误语义时，按受影响操作分别列出 return、throw、callback、stream 等各个通道、编码包装与调用方可见分类，单通道证据不得互相替代证明。
 
 ### 10.6 `Behavior contract`
 
@@ -604,6 +616,8 @@ author 与 reviewer 先检查验收对象是否有上述合同依据，再要求
 选择合同允许的边界输入和足够的既有证据，不因此增加通用变异矩阵。
 异步操作还区分计算完成、结果送达和调用方终态。对真实 transport/callback 边界可产生的失败，
 写明谁让 pending 请求完成及如何观察；不凭异常类型发明重试、cleanup owner 或生产不可达的失败。
+涉及 native observer 或 wrapper 钩子时，导出 wrapper 的存在不证明生产派发经过它（间接函数指针可能绕过），须先在 `Observation` 中建立派发连接证据，才可将零计数解读为未执行。
+涉及资源泄漏检查时，须识别操作本身拥有的资源，不能仅靠进程级（process-wide）计数变化证明有无请求级泄漏。
 
 如果按生产代码的防护条件（guard），合法输入不可能走到某个待验证分支，票据作者（author）要写明
 为什么到不了这个分支，以及哪些公开行为仍要验证。排除只对已证明到不了的那一个具体分支成立。
@@ -865,9 +879,7 @@ execute 的 `references/admission-preflight.md` 所有，不在 write 中另写�
 
 ## 13. 确定性 authoring state scripts
 
-两个脚本共享 `scripts/manifest_lib.py` 中的字节冻结原语（SHA-256、仓库包含检查、
-presentation-block 解析、`{path, sha256, size, authority_sha256}` 记录），
-但各自保留独立的 manifest schema、校验语义和命令面。
+`review_manifest.py` 与 `admission_state.py` 共享 `scripts/manifest_lib.py` 中的字节冻结原语（SHA-256、仓库包含检查、presentation-block 解析、`{path, sha256, size, authority_sha256}` 记录，且 `record_authority()` 兼容旧版无 `authority_sha256` 的 manifest 并回退读取 `sha256`）以及 `scripts/tracker_paths.py` 的目录校验逻辑（只要目标仓库存在 `docs/agents/issue-tracker.md` 含 symlink，省略 `--spec-dir` 或 `--tickets-dir` 即报错；拒绝绝对路径、`..` 与逃出仓库）。两个脚本各自保留独立的 manifest schema、校验语义和命令面。
 
 ### 13.1 `capture`
 
@@ -877,7 +889,7 @@ presentation-block 解析、`{path, sha256, size, authority_sha256}` 记录）�
 - resolved repository path；
 - 每个文件的 repository-relative path、size、原始 SHA-256 和 `authority_sha256`。
 
-原始 SHA-256 与 size 是审计证据，供 handoff 交代精确字节；参与比较的只有 `authority_sha256`。
+原始 SHA-256 与 size 是审计证据，供 handoff 交代精确字节；参与比较的只有 `authority_sha256`。成功时打印 `captured`。
 
 它拒绝 absolute input、逃逸 repository 的路径、非 regular file、重复路径和 repository 内的 output。
 
@@ -915,15 +927,16 @@ changed set 为空时它报错，因为那种情况属于第一档：重新 `ver
 
 ### 13.5 `admission_state.py`
 
-`candidate` 由 author 调用，枚举当前 `spec.md` 和 `<tickets-dir>/*.md` 完整 path set，记录 size、
-原始 SHA-256 与 `authority_sha256`，并强制把 candidate manifest 写在仓库外。`admit` 校验 decision record
+`candidate` 由 author 调用，枚举当前 `spec.md` 和 `<tickets-dir>/*.md` 完整 path set（当 `<spec-dir>` 与 `<tickets-dir>` 指向同一目录时自动排除 `spec.md`），记录 size、
+原始 SHA-256 与 `authority_sha256`，并强制把 candidate manifest 写在仓库外，成功时输出 `candidate`。`admit` 校验 decision record
 绑定的 candidate hash、review/user decision 形状以及当前 authority bytes，再把 receipt 写到固定的
-`<spec-dir>/implementation-ticket-admission.json`。`verify` 重新枚举完整 path set 并核对
+`<spec-dir>/implementation-ticket-admission.json` 并输出 `admitted-by-review` 或 `admitted-by-user`。`verify` 重新枚举完整 path set 并核对
 `authority_sha256`，成功时只输出 `admitted-by-review` 或 `admitted-by-user`。
 
 receipt 的 `review` 段额外记录 review lineage：`opening_type`（`exhaustive` 或 `delta`）、
 `base_exhaustive_report_sha256`、`delta_generation`、`exhaustive_epoch` 和 `epoch_reason`。
-第一个 exhaustive 是 epoch 0；delta 继承 epoch 与 base，`admit` 拒绝 base 不一致或第三次 delta。
+第一个 exhaustive 是 epoch 0（`epoch_reason` 允许省略或 `"initial"`，统一写入 `"initial"`）；delta 继承 epoch 与 base，`admit` 拒绝 base 不一致或第三次 delta。
+旧版无 lineage 的 receipt 仍可通过 `verify`（无 epoch 字段默认 `epoch=0, reason="legacy"`），但 `delta` 会拒绝复用它。
 已有 receipt 上再开 exhaustive 时，decision record 必须包含 `review_epoch_reason: user-authority-change`，
 脚本才会把 epoch 加一并把 delta generation 归零。预算耗尽和 author 自己的修正都不能生成这个 reason。
 这让 §12.3 的预算终止与 lineage 延续成为脚本能拦住的条件，而不是只写在协议里的期望。
@@ -974,14 +987,14 @@ reviewer 不写 receipt，下游 executor 也只能 verify。
 skill 不依赖目标仓库必须存在 `AGENTS.md`、`docs/agents/` 或 tracker 文档。
 tracker 的存在是可选的；一旦存在，它对 spec/ticket 的放置与嵌套具有权威性，
 其他规则才是 optional compatible overlays。bundled local Markdown contract 提供其余最低可执行协议。
-bundled scripts 要求 Python 3.10+。
+环境依赖为 Git、Python 3.10+、ripgrep，以及支持独立只读评审的 sub-agent 或兼容的 `Host execution backend`。
 
 所有 bundled resource 都从当前 skill 的绝对安装目录解析，不能通过目标仓库中同名 skill 路径寻找。
 这样避免目标仓库的旧副本或恶意同名文件改变 authoring contract。
 
-`SKILL.md` 与每个 reference 只写仓库中立的协议规则。宿主仓库特有的约定属于宿主仓库自己的 instructions；
+`SKILL.md` 与每个 reference 只写仓库中立与宿主中立的协议规则。宿主仓库特有的约定属于宿主仓库自己的 instructions；
 协议层要么写成由 spec 或 ticket 自己声明的通用条件式，要么不写。
-portability test 固定验证协议层不出现以宿主仓库为限定语的条款。
+portability test 固定验证协议层不出现以宿主仓库为限定语的条款，也不出现具体宿主或代理厂商名称及专属规则文件名，且不包含已撤回的 monitoring 集成。
 包内示例、测试和 eval 使用虚构的项目与模块名称，不保留具体工作项目名称；替换名称时保持原场景的职责、边界和验收含义。
 
 ## 16. 测试与 eval 策略
@@ -1009,7 +1022,11 @@ Python 单元测试验证确定性工具与安装包约束；`evals/evals.json` 
 - `delta` 要求相同 repository 与 input path set，changed set 为空时报错，并把精确 changed set 写入仓库外 `delta.json`；
 - receipt 记录 review lineage 与 exhaustive epoch；`admit` 拒绝 base 不一致、第三次 delta，以及缺少 `user-authority-change` 的新 exhaustive epoch；
 - admission candidate 覆盖 `spec.md` 与完整 ticket path set，authority drift、漏 disposition、错误输出路径和迟加 ticket 都 fail closed；
-- user admission 保留 review `FAIL` 与 `closed-by-clarification` 等 disposition，不伪造 `PASS`。
+- user admission 保留 review `FAIL` 与 `closed-by-clarification` 等 disposition，不伪造 `PASS`；
+- `SKILL.md` 保持低于 500 行并按阶段渐进式加载各 reference；
+- 协议层不出现宿主或代理厂商名称，不残留 monitoring 集成；
+- 可选 `Host execution backend` 外置只读 reviewer 遵循与内置 sub-agent 相同的零历史、只读与 `/tmp` 产物契约；
+- 可选 `Delivery tier` 只能写在 spec authority body（不进 presentation block）并在 candidate hashing 前确认。
 
 ### 16.2 eval 重点
 
@@ -1171,9 +1188,11 @@ delta 档进一步承认"authority 变了但触达不到任何 ticket"是可能�
 - author review protocol：[references/author-review-protocol.md](../../skills/write-implementation-tickets/references/author-review-protocol.md)
 - repository-alignment review：[references/repository-alignment-review.md](../../skills/write-implementation-tickets/references/repository-alignment-review.md)
 - admission and handoff：[references/admission-and-handoff.md](../../skills/write-implementation-tickets/references/admission-and-handoff.md)
+- optional authoring timing：[references/authoring-timing.md](../../skills/write-implementation-tickets/references/authoring-timing.md)
 - review input manifest：[scripts/review_manifest.py](../../skills/write-implementation-tickets/scripts/review_manifest.py)
 - admission state：[scripts/admission_state.py](../../skills/write-implementation-tickets/scripts/admission_state.py)
 - shared byte-freeze primitives：[scripts/manifest_lib.py](../../skills/write-implementation-tickets/scripts/manifest_lib.py)
+- tracker path validation：[scripts/tracker_paths.py](../../skills/write-implementation-tickets/scripts/tracker_paths.py)
 - manifest tests：[tests/test_review_manifest.py](../../skills/write-implementation-tickets/tests/test_review_manifest.py)
 - admission tests：[tests/test_admission_state.py](../../skills/write-implementation-tickets/tests/test_admission_state.py)
 - authority 边界测试（与 execution skill 字节相同）：[tests/test_manifest_lib.py](../../skills/write-implementation-tickets/tests/test_manifest_lib.py)

@@ -62,8 +62,8 @@ tracked unstaged/untracked 内容直接进入当前 ticket candidate；scope 外
 | 不改变 | Git history、branch/worktree 结构与 run `HEAD`；index 只接受 orchestrator 证明过的 ticket transition；不影响当前 ticket 的 scope 外内容保持在 working tree 中，不进入 ticket delta/index |
 | 不执行 | commit、push、branch 创建、并行 ticket implementation；同一 ticket 内只允许满足独立性条件的 bounded work-package 并行 |
 | 调度方式 | blocker-first frontier，始终一次只运行一个 ticket supervisor |
-| review | micro 为 orchestrator inspection；standard/high-risk 为 fresh Standards + Spec 双轴 review |
-| 兼容性 | bundled scripts 要求 Python 3.10+；外部 skill 使用完整名称 `mattpocock-tdd` 和 `mattpocock-code-review`。`tdd` 仍是执行模式名，不作为 skill 别名 |
+| review | 默认按 `Delivery tier`（`experiment` / `standard` / `release-critical`，默认 `standard`）与 `assurance_lane` 路由：合格 `experiment` 单票由 supervisor 直接检查完整 immutable delta（零单票 reviewer，final 必跑 1 次累计集成审阅并默认跳过 CE）；`standard` 下 micro 为 orchestrator inspection、standard/high-risk 为 fresh Standards + Spec 双轴 review；`release-critical` 单票与 final 均走完整双轴 review 并禁用票级覆盖复用；支持可选 `Host execution backend` |
+| 兼容性 | bundled scripts 要求 Python 3.10+；必选外部 skill 使用完整名称 `mattpocock-tdd` 和 `mattpocock-code-review`（`tdd` 仍是执行模式名，不作为 skill 别名）；可选外部 skill 为 `ce-code-review`（存在时按 `Delivery tier` 在 final 调用，缺失时记录跳过） |
 | 运行证据 | snapshot、patch、log、review report、checkpoint 放在被 Git 忽略的 `.execute-tickets/<feature>/...` |
 | 完成含义 | feature 已完整 stage 且通过 verification/review/final gate；不等于 committed、pushed、deployed 或 target-runtime verified，除非后者本身是 authority gate 且已被直接观察 |
 
@@ -130,13 +130,13 @@ orchestrator 不实现生产代码，不运行长测试，不吸收 raw logs，�
 - 只运行当前 ticket 的 ticket-scoped checks；feature final gates 留给累计候选；
 - 对 UI/browser/device/live-app acceptance 执行 ticket 声明的真实 target-runtime path，并记录可排除 mock/cache/forced/stale state 的 `runtime_observations`；
 - 依据既有 behavior/expected result 诊断 implementation defect 或 verifier defect；在 normal owning scope 内自动修复，ticket 字面 verifier 则交给 orchestrator 的 bounded repair，再重跑受影响 gate；
-- standard/high-risk 的 discovery 启动两个 fresh reviewer；closure 默认分别复用原 reviewer，只在不可用或上下文失效时替换；
-- 分类并亲自修复有 authority 的 in-scope findings，不把 review repair 再委派给 implementation worker；
+- standard/high-risk 的 discovery 默认启动两个 fresh reviewer（或在宿主绑定的 `Host execution backend` 下按 `review-mechanics.md` 产出分离的两份报告）；closure 默认分别复用原 reviewer，只在不可用或上下文失效时替换；
+- 分类并独占修复所有权，亲自修复有 authority 的 in-scope findings，不把 review repair 再委派给 fresh implementation worker（仅在宿主绑定 `Resumed single-writer repair backend` 时可按 §12.5.4 / §13.2 将机械编辑与复验交回当前 ticket 已续接的单写者会话）；
 - 在 `implementation_ready` 前把每个 correctness-critical acceptance 的最终 legal-fixture/oracle matrix 映射到实际测试和有效 absence evidence，不能沿用 `scope_ready` 中尚未落地的计划性描述；
 - 修改已有 Markdown 时，在 `implementation_ready` 前生成职责级 `document-deletion-audit.md`，
   逐项处置被删除或整体替换的标题章节与任意 fenced code block；
 - 完成 deletion audit；
-- 报告 `review_complete`（micro lane 除外）。
+- 报告 `review_complete`（micro lane 与合格 `experiment` 直接检查路径除外）。
 
 supervisor 不能 stage、commit、stash、reset、checkout 或修改 HEAD/index。
 implementation worker 不改变这一 ownership：worker 的 PASS 不是 ticket 状态门，只有 supervisor 可以发送
@@ -144,7 +144,7 @@ implementation worker 不改变这一 ownership：worker 的 PASS 不是 ticket 
 与当前 ticket 无关的 scope 外变化不发送 `drift_detected`。只有变化可能影响实现、验证、review 或 staging，
 且 supervisor 无法证明可以隔离时，`drift_detected` 才暂停当前写入并交给 orchestrator 处理；它不解锁 dependant，也不等同于 ticket blocker。没有单独的 acceptance
 声明——orchestrator 从证据判断验收：一个所有 finding 已处置且两轴通过的 `review_complete`（或 micro 的
-orchestrator inspection）在已验证 snapshot 上直接释放 protected staging。
+orchestrator inspection、合格 `experiment` 的 supervisor 直接检查证据）在已验证 snapshot 上直接释放 protected staging。
 
 ### 4.3 fresh implementation worker
 
@@ -162,7 +162,7 @@ worker 不能改变 ticket contract、execution mode、assurance lane 或 work-p
 
 ### 4.4 Standards reviewer 与 Spec reviewer
 
-standard/high-risk lane 的 discovery 使用两个并行、fresh、read-only reviewer；closure 分别复用原 reviewer：
+standard/high-risk lane 的 discovery 默认使用两个并行、fresh、read-only reviewer；closure 分别复用原 reviewer（若宿主绑定了外置只读 reviewer 后端，在 `experiment` 或 `standard` 下允许单次零历史只读调用同时产出分离的 `Standards` 与 `Spec` 两份报告文件，见 §13.2）：
 
 - **Standards axis**：检查仓库标准、代码质量、坏味道和工程约束；
 - **Spec axis**：检查 ticket scope trace、`Consumes`/`Produces`、acceptance、verification witness、non-goals、state budget 和 stop conditions。
@@ -191,7 +191,7 @@ implementation worker 与 reviewer 不得同时 active。默认只允许一个 w
 
 ticket 之间永不并行；不满足上述独立性证明时，work package 串行执行；reviewer 只在同一 immutable snapshot 上并行读取。
 
-## 5. Git 三层状态模型
+## 5. Git 与过程文档四层状态模型
 
 这是整个 skill 最关键的设计基础。
 
@@ -208,6 +208,7 @@ execute-tickets 不解析构建依赖图，也不从仓库关系推导新的联�
 | `HEAD` | execute-tickets 启动前的固定仓库历史 | 只读，整个 run 不得变化 |
 | Git index | run 开始时用户已有 staged baseline（包括其中已有的 process documents），加上本 run 已接受 ticket 的实现；execution 不会新 stage process documents | 只有 orchestrator 可修改 |
 | working tree relative to index | exact scope 内当前 ticket 的完整 candidate（可包含 scope 接受前已有内容），加上 scope 外冻结或用户批准保留的 edits | supervisor 可改获批 scope；implementation worker 只可改 assigned exact path 子集；orchestrator 独占 drift reconciliation |
+| `Process documents` | `spec.md`、implementation tickets 与 `implementation-ticket-admission.json`；按内容哈希寻址，可为 tracked、untracked 或 `.gitignore` 忽略，execution 不新 stage | 仅允许经 orchestrator 验证的 authority transition 或 completion transition 修改 |
 
 可以把单张 ticket 的状态变化理解为：
 
@@ -269,7 +270,7 @@ supervisor 只收到以下 cold-start path：
 - current ticket；
 - 当前 ticket 的 direct completed blockers compact evidence；
 - repository root；
-- 已解析的绝对 `<execute-tickets-skill-root>` 与 `references/supervisor-protocol.md` 绝对路径，supervisor 据此直接读取 §7.5 列出的四个适用标题，不自行猜路径。
+- 已解析的绝对 `<execute-tickets-skill-root>` 与 `references/supervisor-protocol.md` 绝对路径，supervisor 据此直接读取 §7.5 列出的五个适用标题（启动前先读 `Context boundary`、`Supervisor status protocol`、`Execution mode routing`、`Assurance lane routing`，范围评估与实现前读 `Ticket implementation sequence`），不自行猜路径。
 
 每个 direct blocker 的 compact evidence 只包含 exact ticket path/hash、当前
 ticket 的 `Consumes` 实际引用的 verbatim `Produces` rows、accepted-content
@@ -320,11 +321,11 @@ supervisor 在 orchestrator 返回确认前不得继续改 working tree，避免
 - `execution_mode` 与具体理由；
 - `assurance_lane` 与具体理由；
 - `test_seam`（仅 `test-after`/`tdd`）；
-- exact `scope_paths` 与每条 `scope_trace`；
+- exact `scope_paths` 与每条 `scope_trace`（含 `final-gate documentation repair entry` 来源）；
 - blocker 完成后重放 permitted discovery 得到的 `scope_closure_trace`，包含 exact command、当前 execution baseline、逐路径 disposition 和 `0 undisposed paths`；
 - acceptance/source/command-or-interaction 的 `verification_trace`；
 - correctness-critical acceptance 的 `verification_witness_trace`：production producer、legal fixture、reachability、完整 oracle、direct observation 和 observed or validly reused absence evidence；
-- 修改已有 Markdown 时的 `document_edit_contract`，以及从 `implementation_ready` 开始携带的
+- 修改已有 Markdown 时的 `document_edit_contract`（其 `authority` 字段同样支持 `final-gate documentation repair entry`），以及从 `implementation_ready` 开始携带的
   `document_deletion_audit` 状态、artifact path 和 SHA-256；
 - 需要真实 UI/browser/desktop/device/live-app 证据时，从 `implementation_ready` 开始携带 `runtime_observations`：
   target runtime、exact interaction、freshness action、direct observed result、authenticity evidence 和 supporting artifact；
@@ -344,7 +345,7 @@ orchestrator 校验引用哈希和字段对应关系，不依赖早先对话记�
 worker handoff 只返回 supervisor，不形成新的 orchestrator 状态。每份 handoff 至少包含：
 
 ```yaml
-work_package: <stable package id>
+package_id: <stable identifier>
 acceptance: <ticket acceptance identifier>
 scope_paths: [<assigned exact path>]
 changed_paths: [<actual changed path>]
@@ -363,22 +364,26 @@ ticket-scoped checks 已由 supervisor 完成后，supervisor 才能发送 `impl
 
 ### 7.5 skill 本体的渐进式加载
 
-`SKILL.md` 只保留整个 run 都必须知道的 Git 三层模型、角色边界和单 ticket 串行主干；
+`SKILL.md` 只保留整个 run 都必须知道的四层状态模型、角色边界和单 ticket 串行主干；
 阶段性合同由进入该阶段的 actor 读取适用章节，避免 skill 一触发就把 run-start、supervisor mode/status
 和 feature final review 同时装入上下文：
 
 | 加载时点 | reference | 内容 owner |
 | --- | --- | --- |
-| 新 run snapshot 或 resume validation 前 | `references/run-preflight.md` | required inputs、admission、run-start identity、独立 review-budget ledger 初始化或续用、可选统计、进度与恢复报告，以及 ticket-state command contract |
+| 解析本地 Markdown ticket/tracker 合同与多仓结构前 | `references/local-markdown-contract.md`、`references/multi-repository.md` | 可移植状态/blocker/completion 合同，以及多仓 aggregate snapshot、`NAME:path` 与 submodule ownership |
+| 新 run snapshot 或 resume validation 前 | `references/run-preflight.md` | required inputs、admission、run-start identity、Gradle 一次性环境探测、独立 review-budget ledger 初始化或续用、进度与恢复报告及 ticket-state 合同 |
+| ticket 冷启动合同核验与 authority repair 前 | `references/admission-preflight.md` | semantic boundary、ordering/ownership、verification witness、baseline preflight 与 execution authority repair |
 | 每个 fresh ticket supervisor 启动前 | `references/supervisor-protocol.md` | cold-start context、implementation sequence、status envelope、execution mode 与 assurance lane routing |
-| scope 外变化可能影响当前 ticket，或下一张 ticket 比较 handoff 时 | `references/working-tree-drift.md` | 影响判断、自动隔离、必要时的 reconciliation、ticket 间交接与性能边界 |
-| 所有 implementation tickets stage 后 | `references/final-gate.md` | 票级 assurance 覆盖判定、必要的 integration review、feature gate、final repair 与 completion report |
+| 首轮实现拆分为 bounded work package 前 | `references/implementation-delegation.md` | work-package admission、独立性证明、worker 权限与 handoff 合同 |
+| scope 外变化可能影响当前 ticket，或下一张 ticket 比较 handoff 时 | `references/working-tree-drift.md` | 影响判断、自动隔离、必要时的 reconciliation、rebind、ticket 间交接与性能边界 |
+| 进入 assurance 评审或记录预算转换前 | `references/review-policy.md`、`references/review-mechanics.md`、`references/review-budget.md` | `Delivery tier` 与 lane 路由、finding 分类与收敛、外置执行后端、immutable review 输入与独立预算账本 |
+| 评估可复用 gate 前 | `references/reusable-gates.md` | exact indexed input manifest 比较与复用边界 |
+| 所有 implementation tickets stage 后 | `references/final-gate.md` | 按 `Delivery tier` 判定覆盖复用、integration review、`ce-code-review` 档位调用、feature gate、final repair 与 completion report |
+
+此外，`references/run-metrics.md` 作为可选诊断说明按需加载；在普通 ticket handoff 阶段汇总多份证据文件时，允许仅按 `final-gate.md / Collect existing evidence` 调用 `evidence_summary.py`，而不加载或执行完整 final-gate 协议。
 
 每个 actor 按当前阶段读取适用章节，在同一 context 内复用未变化的已读内容；截断只补读缺失范围。
-supervisor 先读 `Context boundary`、`Ticket implementation sequence`、`Supervisor status protocol`、
-`Execution mode routing` 与 `Assurance lane routing`，首次 discovery 才读 review mechanics，closure 只加载 closure 与差异合同。
-已有的 `review-policy.md`、`review-mechanics.md`、`implementation-delegation.md`、
-`reusable-gates.md`、`review-budget.md` 和 `run-metrics.md` 继续按各自决策点加载。resume 时先加载 run-preflight 合同并验证
+supervisor 启动前读取 `Context boundary`、`Supervisor status protocol`、`Execution mode routing` 与 `Assurance lane routing`，范围评估与实现前读取 `Ticket implementation sequence`，首次 discovery 才读 review mechanics，closure 只加载 closure 与差异合同。resume 时先加载 run-preflight 合同并验证
 checkpoint，再加载当前恢复阶段的 reference；不能因为预计后面会用到就提前加载 final-gate 或 reviewer 细节。
 `run-metrics.md` 是可选诊断说明，其缺失或不可读不属于执行合同缺失，不阻塞启动、恢复或收尾。
 事件和计时的运行时细则统一维护在 `references/run-metrics.md` 的 `Event contract` 章节；入口仅保留各阶段统计时点提示和统计失败不阻塞执行的约束，不重复定义事件字段、计时区间或累计方式。
@@ -423,27 +428,29 @@ flowchart TD
     GA -->|"真实 authority gap/conflict"| GX["blocked；请求语义决策"]
     H --> I["orchestrator capture immutable review snapshot"]
     I --> I1{"capture drift?"}
-    I1 -->|"clean"| J{"Assurance lane"}
+    I1 -->|"clean"| J{"Delivery tier 与 Assurance lane"}
     I1 -->|"普通 protected drift"| I2["自动分类并 reconcile；重跑可观察该路径的 checks"]
     I2 --> G
     I1 -->|"强漂移"| EX
+    J -->|"eligible experiment"| KE["supervisor 直接检查完整 immutable delta 与证据；零单票 reviewer"]
     J -->|"micro"| K["orchestrator 检查完整小 delta 与证据"]
-    J -->|"standard/high-risk"| L["discovery fresh / closure reuse Standards + Spec"]
+    J -->|"standard/high-risk"| L["discovery fresh / closure reuse Standards + Spec（或外置只读后端）"]
     L --> M["review_complete；orchestrator 验证 snapshot"]
     M --> N{"有可执行 findings?"}
-    N -->|"是"| O["同一 supervisor 分类并修复；新 snapshot"]
+    N -->|"是"| O["同一 supervisor 分类并修复（或续接单写者后端）；新 snapshot"]
     O --> O1{"Repair assurance"}
     O1 -->|"micro"| O2["orchestrator 检查完整 repair delta 与证据；零 reviewer"]
     O1 -->|"non_micro"| L
     O2 --> P
-    N -->|"否"| P["review_complete 两轴通过（或 micro inspection）"]
+    N -->|"否"| P["review_complete 两轴通过（或 micro / experiment 直接检查）"]
+    KE --> P
     K --> P
     P --> Q["verify accepted snapshot；protected stage"]
     Q --> R["单条原子 complete：追加 record、Status=done、保留 transition 证据与 post-state handoff"]
     R --> S["验证 done 与 index 不变；追加 integration-review-index row"]
     S --> T["解锁 dependant；结束 supervisor；下一张 pre 复用 handoff 比较"]
     T --> B
-    B -->|"所有 implementation tickets done"| U["构建先决项与关键跨票验证；覆盖判定、必要的集成审阅与 CE"]
+    B -->|"所有 implementation tickets done"| U["构建先决项与关键跨票验证；按 Delivery tier 决定覆盖复用、集成审阅与 CE"]
     U --> V["修复及 bounded closure；稳定候选完整验收；证据与文档收尾"]
 ```
 
@@ -467,6 +474,8 @@ snapshot 创建后，orchestrator 按 `references/review-budget.md` 初始化或
 旧 run 没有该文件时，仅从已验证 review reports、repair dispositions 和 integration index 恢复历史；
 不读取 metrics 推断已用预算。resume、新 run-start 或 artifact 路径调整不能隐藏之前的 review phase。
 统计独立写入 `run-metrics.jsonl`；任何统计缺失、损坏、校验或读写失败都不能影响执行和恢复。
+
+对 Gradle 仓库，orchestrator 在启动首个 supervisor 前执行一次性的 `./gradlew --version` 探测；仅当受限沙盒无法创建 Gradle 缓存或锁文件而失败时，获取一次已批准的执行环境并在整次 run 中复用，不计入 gate 尝试次数。
 
 ### 9.2 receipt/spec/ticket 的新 run 准入
 
@@ -929,11 +938,11 @@ worker 的 focused check 只证明 package handoff，不证明 ticket acceptance
 
 因此 worker 不直接与 orchestrator 协商 scope、不发送 supervisor 状态、不决定 assurance lane，也不能让 dependant 解锁。
 
-#### 12.5.4 review repair 不再委派
+#### 12.5.4 review repair 不委派新 worker（及外置续接单写者例外）
 
 immutable review snapshot 捕获前，所有 implementation worker 必须结束。`review_complete` 后，finding 的 authority、
-scope relation 和 repair class 由同一个 supervisor 统一分类；有权威的 in-scope repair 由 supervisor 亲自完成。
-这保留 discovery finding set、完整 ticket contract 和跨 finding interaction 的单一上下文，避免新 worker 只修局部症状。
+scope relation 和 repair class 由同一个 supervisor 统一分类；有权威的 in-scope repair 默认由 supervisor 亲自完成，绝不启动新的 implementation worker 来重建 frozen finding set。
+唯一例外是宿主规则显式绑定了 `Resumed single-writer repair backend`（§13.2）：supervisor 完成 finding 分类与 scope 校验后，可将机械编辑与复验重跑交给当前 ticket **已续接的外部单写者编码会话**；写者与评审员不得重叠，每次 snapshot 与评审前必须结束写阶段，supervisor 仍独占全 diff 检查、验收、snapshot 请求与 status envelope。
 
 ## 13. assurance lane：需要多深的复核
 
@@ -957,6 +966,23 @@ micro 的产品文件修改仍须 pre snapshot、按修复内容选择的 focuse
 必须先把 repair 升级为 `non_micro`，再进入 closure；不能保留 `micro` 标签同时执行双轴 review。
 
 lane 可以在 stage 前因新证据升级，但不能为了绕过 review 而降级。
+
+### 13.1 `Delivery tier`（可选交付档位）
+
+`Delivery tier` 从 `spec.md` authority body 读取（省略时默认 `standard`），与既有的 `execution_mode`、`assurance_lane` 正交保留；执行期间无显式用户 authority 变更不得降级：
+
+| 档位 | 资格与适用场景 | 单票 assurance | final 覆盖复用与 `ce-code-review` |
+| --- | --- | --- | --- |
+| `experiment` | 须声明 `Delivery tier: experiment`，且有显式 authority 保证默认关闭开关、零公开 API/ABI 变更、不合入默认生产路径 | 票级检查与审计通过后，由 supervisor 直接检查完整 immutable candidate delta 并绑定证据，零单票 reviewer（`review_budget.py` 记 `ticket_result` 而非 `review_round`，不发 `review_complete`）；不满足资格时立即升级为 `standard`/`high-risk` | 禁用票级覆盖复用，final 必须执行 1 次累计 integration discovery（`final_review/integration_review/integration_risk`，分离 `Standards`/`Spec` 报告）；合格时默认跳过 CE 并记 `skipped-by-delivery-tier: experiment` |
+| `standard`（默认） | 常规功能与生产变更 | 常规 `micro` / `standard` / `high-risk` 路由 | 满足 §19.1 时允许票级覆盖复用；CE 无法用 scope helper 估算时优先回退 `depth:focused`（若已安装 CE 仅暴露 `depth:auto` 与 `depth:full`，则用 `depth:auto` 并记录） |
+| `release-critical` | 默认生产路径、公开 API/ABI、并发/生命周期或跨进程协议等高风险变更 | 强制走 `standard` 或 `high-risk` 完整双轴 review（不用 micro 降级） | 禁用票级覆盖复用，即使单票已覆盖也必须执行累计 integration discovery；CE scope helper 不可用时强制回退 `depth:full` |
+
+### 13.2 `Host execution backend`（可选外置执行后端）
+
+当宿主全局规则绑定外置后端时，允许用隔离的外部运行器承载以下两类执行，同时完整保持快照哈希、只读隔离与 supervisor 所有权契约；未绑定时沿用默认 sub-agent 与 supervisor 流程：
+
+- **External read-only reviewer backend**：宿主可通过零继承历史的独立外置只读 runner 执行评审，保持 `HEAD`、Git index 与工作区只读，强制核验 immutable snapshot 与逐路径哈希，并写出分离的 `Standards` 与 `Spec` 报告文件及哈希。在 `experiment` 或 `standard` 档位下，允许单次独立只读调用同时产出两份报告文件（不得合并或平均两轴结论）；保留 reviewer 身份，closure 按 `review-policy.md` 复用或替换。
+- **Resumed single-writer repair backend**：supervisor 完成 frozen findings 分类与 scope 校验后，可将机械编辑和复验重跑交给当前 ticket 已续接的外部单写者编码会话。严禁启动 fresh worker 重建 frozen findings；写者与评审员不得重叠；每次 snapshot 与评审派发前必须结束写阶段；`HEAD` 与 index 保持只读、编辑限于已验证 repair scope；supervisor 独占全 diff 检查、验证验收、snapshot 请求与 status envelope。
 
 ## 14. Immutable review boundary
 
@@ -1050,8 +1076,7 @@ reviewer 的实现偏好如果没有 spec、ADR、ticket acceptance 或 reposito
 改变或无法证明验收含义，不是机械 verifier defect；它们必须进入 execution authority repair 或 material decision，
 不能递归调用 write review。
 
-finding 分类完成后，同一个 ticket supervisor 亲自执行所有有权威的 in-scope repair。review repair 不重新启动
-implementation worker；否则 fresh worker 会缺失完整 discovery finding set、跨 finding 关系和既有 repair history。
+finding 分类完成后，同一个 ticket supervisor 独占修复所有权并执行所有有权威的 in-scope repair（仅当宿主绑定 §13.2 的 `Resumed single-writer repair backend` 时可将机械编辑与复验交给已续接的同票单写者会话）。review repair 绝不重新启动新的 implementation worker；否则 fresh worker 会缺失完整 discovery finding set、跨 finding 关系和既有 repair history。
 
 ### 15.2 ticket review budget
 
@@ -1197,7 +1222,7 @@ completion record 使用固定形状，记录：
 - assurance lane；
 - accepted-content index hash；
 - exact verification commands、exit codes 和 bounded result；
-- Standards/Spec outcome；
+- Standards/Spec outcome（合格 `experiment` 直接检查路径两轴记录 `not required: experiment` 并保留检查验收证据）；
 - bounded deviations。
 
 raw logs、patch hashes、snapshot paths、review report paths 和正文仍留在被忽略的 run-artifact tree，不写入 ticket。
@@ -1233,7 +1258,7 @@ completion metadata 在实现 review 之后才产生，但不再需要三明治�
    `git diff --cached --check` 通过，且 index 与此前接受时相同；
 3. 使用仍在当前 context 中的 ticket 与 bounded envelopes，向
    `.execute-tickets/<feature>/integration-review-index.md` 追加并验证唯一
-   compact row；不能为此重读任何历史 ticket/report body；
+   compact row（合格 `experiment` 路径的 Review 行引用 supervisor 检查证据并标明两轴不要求）；不能为此重读任何历史 ticket/report body。当多份剩余证据文件需要汇总路径与哈希时，可仅按 `final-gate.md / Collect existing evidence` 调用 `evidence_summary.py`，而不加载或执行完整 final-gate 协议；
 4. 只有 completion checks 与 compact-row append 都通过，才把 ticket 加入
    completed set 并解锁 dependant；下一张 ticket 的 `pre` capture 同时比较该 handoff，clean path 不增加一次 state collection。
 
@@ -1260,7 +1285,7 @@ validation-only ticket 将未变化且 scope 为空的 `pre` 作为 `--snapshot`
 
 1. capture final state，构建唯一 gate inventory，核对各项验收结论、相关输入、失效条件和 freshness 要求。重复 id 的 owner、command 或判据冲突时先修正。
 2. 消费票内已有的关键跨票验证；缺少实际证据时，由具名验证 owner 在依赖就绪后运行最小真实入口。对照真实 producer 与公开 consumer 的身份、数量和值。所需构建或先决 gate 先执行；只证明已覆盖的组件，其余仍标未执行。
-3. final-gate supervisor 从累计变更和已确认合同反查受影响的长期文档及相关入口，包含未改动或未列入 ticket 的文档。文档差异进入既有发现与修复流程。冻结 integration-review-index，保留接口、owner、ordering、文档判断、报告身份及已有或待执行 gate。按 §19.1 判定票级 assurance 能否复用；不能复用时，先做 integration Standards/Spec 审阅。两条路径都在完整昂贵矩阵前调用一次可用 CE。待执行的后置 gate 保持未验，缺陷或不可执行的验收计划仍须修复。
+3. final-gate supervisor 从累计变更和已确认合同反查受影响的长期文档及相关入口，包含未改动或未列入 ticket 的文档。文档差异进入既有发现与修复流程。冻结 integration-review-index，保留接口、owner、ordering、文档判断、报告身份及已有或待执行 gate。按 `Delivery tier` 与 §19.1 判定票级 assurance 能否复用；不能复用时，先做 integration Standards/Spec 审阅。随后在完整昂贵矩阵前按 §19.2 的档位规则执行或跳过 `ce-code-review`。待执行的后置 gate 保持未验，缺陷或不可执行的验收计划仍须修复。
 4. 原 owner 按冻结 findings 串行修复，完成 targeted assurance 和必要 closure。代码审阅只证明受审候选；审阅后的生产、测试或构建变化使相关结论失效，必须审阅修复及受影响边界。先关闭会导致重建的已知代码问题，再运行完整矩阵。
 5. 对稳定候选运行剩余 uniquely owned feature final gates。每项首次实际执行一次；后续修复按 §20 的证据适用条件重新运行、保留 PASS 或重评 raw，不把进入新轮次作为全部失效的理由。
 6. 验收失败先确定产品、验证器、编排或环境/证据问题。只重跑能证明修复的检查；仍有已知阻塞问题时继续有界诊断，不反复启动完整矩阵。运行中发现的新缺陷仍归原 owner 修复，并按原 assurance 与 review-budget 处置，不以此前代码审阅 PASS 免审，也不新开 integration discovery 或 CE。
@@ -1279,7 +1304,7 @@ completion evidence 记录已同步文档、仍待 gate 的事实或无需更新
 
 ### 19.1 初次审阅的覆盖判定
 
-final-gate supervisor 在派发 integration Standards/Spec 前核对已有 assurance。只有以下条件全部有证据时，才复用票级 assurance：
+final-gate supervisor 在派发 integration Standards/Spec 前，先应用 `Delivery tier` 过滤：`release-critical` 与合格 `experiment` 均禁用票级覆盖复用，必须运行 1 次累计 integration discovery（分离 `Standards` 与 `Spec` 报告）。仅在 `standard` 路由下，且以下条件全部有证据时，才复用票级 assurance：
 
 - run 恰好有一张 implementation ticket，且没有其他 ticket 活动；已接受的两轴报告或合格 micro inspection 有效，全部 findings 已有验证过的 disposition。
 - 最终 staged candidate 与已接受候选一致，包含已接受的 micro repairs；snapshot、逐路径哈希、authority 和可执行验证计划仍与验收证据匹配。
@@ -1294,11 +1319,14 @@ supervisor 把判定、候选和报告哈希、baseline 覆盖及实际缺口记
 
 ### 19.2 CE review
 
-CE review 在初次 integration 两轴完成或票级覆盖验证后执行一次，每张 ticket 的检查和双轴 review 保持原流程。找到技能时，final-gate supervisor 读取实际 `SKILL.md`，以 report-only `mode:agent` 调用，评审同一 final snapshot 的累计 `staged.patch`。
+CE review 仅在 final 阶段按 `Delivery tier` 路由执行，每张 ticket 的检查和双轴 review 及后续 closure 轮次均不调用 CE：
 
-final-gate supervisor 用已验证的 snapshot 输入替换 CE 默认的 ref-based scope discovery 和只支持 Git ref 的 scope helper，避免把 scope 外用户编辑带入评审。helper 无法处理 patch 时，supervisor 使用 CE 支持的 `depth:full`，继续执行其余评审和验证阶段。多仓输入逐成员提供 staged patch，不能只审 parent gitlink。
+- **`experiment`**：final-gate supervisor 对累计候选核验 `review-policy.md` 全部资格条件；合格时默认跳过 `ce-code-review`，并在既有 final-review evidence 中记录 `skipped-by-delivery-tier: experiment`（不阻塞验收）；若不合格，则转按 `standard` 规则执行补充审阅并按既有 finding 规则处置权威违例。
+- **`standard` 与 `release-critical`**：在初次 integration 两轴完成或票级覆盖验证后解析已安装的 `ce-code-review`。找到技能时，final-gate supervisor 读取实际 `SKILL.md`，以 report-only `mode:agent` 调用一次，评审同一 final snapshot 的累计 `staged.patch`。
 
-找不到 CE 技能时，supervisor 在既有 final-review evidence 中记录跳过；技能存在但执行失败、receipt 不完整或评审范围错误时，整体验收阻塞。orchestrator 校验 CE receipt 的路径、SHA-256 和 snapshot identity 后，才能记录本轮 `final_review` 或 `final_assurance` 结果或允许修复。两轴 PASS 或票级覆盖成立，但 CE 有阻塞 finding 时，所选路径仍记 `fail`。
+final-gate supervisor 用已验证的 snapshot 输入替换 CE 默认的 ref-based scope discovery 和只支持 Git ref 的 scope helper，避免把 scope 外用户编辑带入评审。当 scope helper 无法估算提供的 patch 时，按档位回退深度：`standard` 优先使用 `depth:focused`（若已安装 CE 仅暴露 `depth:auto` 与 `depth:full`，则使用 `depth:auto` 并在既有 final-review evidence 中记录不支持 focused 与实际深度）；`release-critical` 或权威显式要求全深度时使用 `depth:full`。其余评审与验证阶段（含 criteria mapping 与既有 CE config 声明的 pack）照常保留。多仓输入逐成员提供 staged patch，不能只审 parent gitlink。
+
+需要调用 CE 但找不到该技能时，supervisor 在既有 final-review evidence 中记录 unavailable-skill skip 并继续；技能存在但执行失败、receipt 不完整或评审范围错误时，整体验收阻塞。orchestrator 校验 CE receipt 的路径、SHA-256 和 snapshot identity 后，才能记录本轮 `final_review` 或 `final_assurance` 结果或允许修复。两轴 PASS 或票级覆盖成立，但 CE 有阻塞 finding 时，所选路径仍记 `fail`。
 
 orchestrator 为原 owning ticket 启动 repair supervisor，交接该 ticket、冻结的 finding IDs 和新的 `final-fix-N/pre`，不要求已结束的 ticket supervisor 继续存活。repair supervisor 执行现有 final-fix 批次，受影响门禁按原规则重跑或复用，CE findings 沿用既有 targeted review、closure 和预算收口。closure 和恢复执行不重新开启 CE discovery；最终报告保留 CE 实际结果或跳过原因。
 
@@ -1419,19 +1447,19 @@ device、network、credential、clock、mutable cache、ignored/generated files 
 
 | 脚本 | 命令 | 自动保证 |
 | --- | --- | --- |
-| [scripts/admission_state.py](../../skills/execute-tickets/scripts/admission_state.py) | `verify` | 在新 run-start 校验固定 receipt、完整 spec/ticket path set、spec authority body 与全部 ticket bytes、delta review lineage 预算、review/user decision 与 dispositions；不生成或刷新 receipt |
+| [scripts/admission_state.py](../../skills/execute-tickets/scripts/admission_state.py) | `verify` | 接收 `--repo`、`--receipt`、`--spec-dir`、`--tickets-dir`；在新 run-start 校验固定 receipt、完整 spec/ticket path set、spec authority body 与全部 ticket bytes、delta review lineage 预算、review/user decision 与 dispositions；不生成或刷新 receipt |
 | [scripts/manifest_lib.py](../../skills/execute-tickets/scripts/manifest_lib.py) | 由 `admission_state.py` 调用 | 只负责 authority 字节边界：presentation block 解析与 authority digest；与 authoring skill 的副本字节相同，两侧必须同步修改 |
-| [scripts/review_state.py](../../skills/execute-tickets/scripts/review_state.py) | `capture` | 冻结 HEAD/index/patch/untracked/scope、protected backups 与 `--receipt` 派生的 authority bytes；相对 baseline 隔离当前 ticket delta，按 `--authority-transition-path` 记录批准的 authority transition，携带 `--drift-resolution` 保护用户批准的 external state；`--handoff` 模式在同一次 collection 中比较上一 ticket 并生成下一 `pre` |
-|  | `assess` | 报告 exact scope 接管的 pre-existing tracked unstaged/untracked paths，不因重叠拒绝 |
+| [scripts/review_state.py](../../skills/execute-tickets/scripts/review_state.py) | `capture` | 支持 `--repository`（多仓用 `NAME:path`）、`--allowed-staged-prefix`、`--authority-path`、`--authority-transition-path`、`--drift-resolution` 与 `--handoff`；冻结 HEAD/index/patch/untracked/scope、protected backups 与 `--receipt` 派生的 authority bytes，相对 baseline 隔离当前 ticket delta |
+|  | `assess` | 支持 `--repository`；报告 exact scope 接管的 pre-existing tracked unstaged/untracked paths，不因重叠拒绝 |
 |  | `drift` | 相对 baseline 或上一份 approved resolution 输出 `clean`、`confirmation_required` 或 `restart_required`，只报告 exact path/category/change/hash，不修改工作树 |
 |  | `reconcile` | 校验 report 未过期和用户逐路径决定后，对 `restore` 先 quarantine 再精确恢复，对 `preserve` 记录新的 protected state；不改变 scope/index |
 |  | `verify` | live Git 与 working-tree state 未偏离 snapshot |
 |  | `rebind` | 在已分类的无害保护状态变化后，证明候选和 authority 不变，保存原 review snapshot/hash 关联；不增加审阅事件 |
-|  | `stage` | 从 frozen artifacts 构建临时 index，原子 stage ticket-owned 完整 candidate，保留 scope 外用户 work，并用 `--output` 保存 accepted snapshot 与恢复证据 |
+|  | `stage` | 支持 `--allow-path`；从 frozen artifacts 构建临时 index，原子 stage ticket-owned 完整 candidate，保留 scope 外用户 work，并用 `--output` 保存 accepted snapshot 与恢复证据 |
 | [scripts/repository_state.py](../../skills/execute-tickets/scripts/repository_state.py) | 由 `review_state.py` / `ticket_state.py` 调用 | 绑定显式仓库集合及 per-member snapshot，隔离嵌套仓库 ownership，复用单仓保护/恢复/暂存机制；保存 aggregate accepted 和 completion/handoff 证据；部分 stage 失败不回滚、不完成 ticket |
-| [scripts/ticket_state.py](../../skills/execute-tickets/scripts/ticket_state.py) | `show` | 读取唯一 status line |
-|  | `complete` | 从 accepted snapshot 验证当前 authority 集合到原 receipt 的转换链，原子且幂等地执行 `ready-for-agent -> done`、追加 supplied record，证明只有该 ticket 字节变化，并从已有 post-state collection 写出 transition 与 handoff；任一证明失败则恢复原字节 |
-| [scripts/gate_state.py](../../skills/execute-tickets/scripts/gate_state.py) | `capture` | 冻结 exact command + declared indexed input object manifest |
+| [scripts/ticket_state.py](../../skills/execute-tickets/scripts/ticket_state.py) | `show` | 接收 `--tickets-dir`；读取唯一 status line |
+|  | `complete` | 接收 `--tickets-dir` 与 `--snapshot`（多仓必传）；从 accepted snapshot 验证当前 authority 集合到原 receipt 的转换链，原子且幂等地执行 `ready-for-agent -> done`、追加 supplied record，证明只有该 ticket 字节变化，并从已有 post-state collection 写出 transition 与 handoff；任一证明失败则恢复原字节 |
+| [scripts/gate_state.py](../../skills/execute-tickets/scripts/gate_state.py) | `capture` | 保持单仓工具（多仓时在成员仓根目录通过 `run-start/repositories/NAME` 运行）；冻结 exact command + declared indexed input object manifest |
 |  | `compare` | 只有 manifest identity 完全相同时允许复用 prior PASS |
 | [scripts/evidence_summary.py](../../skills/execute-tickets/scripts/evidence_summary.py) | `--artifact ID PATH --output PATH` | 从显式文件清单生成路径、SHA-256 与原始顶层 JSON 结果字段；拒绝缺失或损坏输入、重复 ID 和覆盖输出，不推断完整性或验收结论 |
 | [scripts/review_budget.py](../../skills/execute-tickets/scripts/review_budget.py) | `init` | 从已验证执行证据的五字段历史初始化独立 `review-budget.jsonl`；拒绝覆盖和非 canonical feature path，不读取 metrics |
@@ -1611,7 +1639,7 @@ feature 就卡在两个 skill 之间，因此边界变更必须同时落到两�
 
 ## 24. 测试与 eval 策略
 
-当前目录包含 149 个 Python 单元测试和 84 个 eval 场景。
+当前目录包含 164 个 Python 单元测试（覆盖 9 个测试文件）和 101 个 eval 场景。
 
 ### 24.1 `review_state.py` 测试
 
@@ -1698,12 +1726,16 @@ failure semantics 本身不明确，则先取得 material decision，再由 exec
 
 补充决策案例覆盖：已授权临时前提补丁的冻结、审阅与暂存隔离；同一文件混合差异的暂存前停止；预算内自主诊断与显式首败停止；已知多个阻塞先定向修复、再完整验收；嵌套 callback 或类型别名泄漏 SDK 时保留必要转换，并单独处理无关历史缺陷。案例检验处置结果，不以新增规则是否出现某个关键词代替行为验证。
 
-### 24.6 `admission_state.py` 测试
+### 24.6 `admission_state.py`、`evidence_summary.py` 与可移植性测试
 
-覆盖 exact user admission、authority byte drift、迟加 ticket、漏 disposition 和 receipt 固定路径；
+`test_admission_state.py` 覆盖 exact user admission、authority byte drift、迟加 ticket、漏 disposition 和 receipt 固定路径；
 另覆盖 presentation-only `display_title` 改名不失效、同一 block 下 spec body 改动仍被拒、
 无 `authority_sha256` 的旧 receipt 仍按整文件字节校验，以及 delta review lineage 的
 超预算与畸形拒绝；executor 脚本只暴露 `verify`，没有 candidate/admit 写入能力。
+
+`test_evidence_summary.py` 覆盖显式证据清单的路径与 SHA-256 汇总、顶层 JSON 结果字段提取，以及对缺失或损坏文件、重复 ID 和覆盖输出的拒绝。
+
+`test_skill_portability.py` 除核对渐进式加载与跨仓库中立性外，固定验证：`Delivery tier` 路由与 CE 档位规则、`Host execution backend` 的只读隔离与 supervisor 所有权、协议层禁止具体宿主或代理厂商名称及专属规则文件名，以及协议层不含已撤回的 monitoring 集成。
 
 ## 25. 关键取舍
 
@@ -1761,7 +1793,7 @@ cheapest decisive check 会在写入大量实现前淘汰错误 causal path；�
 
 把首轮垂直切片交给 fresh worker，可以让 supervisor 把上下文预算留给完整 ticket contract、跨 package integration、
 review finding 分类和 repair。代价是需要 work-package admission、exact sub-scope、bounded handoff 和 supervisor integration gate。
-设计选择默认单 writer、严格条件下最多两个并行 worker，并禁止 review repair 再委派；这样获取上下文隔离收益，
+设计选择默认单 writer、严格条件下最多两个并行 worker，并禁止将 review repair 委派给新的 implementation worker（仅在宿主绑定 `Resumed single-writer repair backend` 时允许续接当前 ticket 的单写者会话执行机械编辑与复验，同时由 supervisor 独占分类、diff 检查与验收）；这样获取上下文隔离收益，
 同时不把 shared working tree 变成无 owner 的多人写入区。
 
 ### 25.10 文档删除审计增加少量记录，换取职责保全
@@ -1773,7 +1805,7 @@ review finding 分类和 repair。代价是需要 work-package admission、exact
 ## 26. 当前限制与明确非目标
 
 - 不支持 parallel ticket implementation；只支持同一 ticket 内经过独立性证明的 bounded implementation-worker 并行。
-- 不允许 implementation worker 扩大 ticket scope、修改 authority inputs、形成 ticket 状态门或参与 review repair。
+- 不允许 implementation worker 扩大 ticket scope、修改 authority inputs、形成 ticket 状态门，或在进入评审后启动新的 worker 参与 review repair（`Resumed single-writer repair backend` 例外见 §13.2）。
 - 不允许用多个 implementation worker 掩盖 semantic epic、未定 owner/interface 或不可独立闭合的 acceptance。
 - 不支持自动 commit、push、branch 或 worktree。
 - 不在 checkpoint 丢失后重建 active run。
@@ -1790,6 +1822,7 @@ review finding 分类和 repair。代价是需要 work-package admission、exact
 - 不允许通过 new run-start、`epoch-N`、`chain-N` 或 alternate review-budget log 重置 ticket/final review budget。
 - 不仅凭单票数量省略集成审阅；必须先证明 §19.1 的完整覆盖。
 - 不自动推断服务中断起点；无法确认的计时段保留为未知，不能据此声称已统计完整执行耗时。
+- 不包含已撤回的 monitoring 集成（如 `spec_monitor.py`、`monitoring-appends.md` 等），且协议层不绑定具体宿主或代理厂商名称。
 
 ## 27. 修改或扩展本 skill 时应保持的不变量
 
@@ -1817,7 +1850,7 @@ review finding 分类和 repair。代价是需要 work-package admission、exact
 22. correctness-critical acceptance 必须在编辑前有可实现的 verification witness，并按 §11.3.1 证明执行完整性；不要求为未实现行为预先制造失败。
 23. run-start 后只有受保护的 verification-only repair、execution authority repair 和 completion checkpoint 可以解释 spec/ticket byte 演进；其他 authority edit 一律停止。
 24. implementation worker 的 PASS 只形成 package handoff；所有 worker 结束、supervisor 完成整合和 ticket-scoped verification 后才能发送 `implementation_ready`。
-25. `review_complete` 后所有有权威的 in-scope finding 由同一 supervisor 修复，不重新委派 implementation worker。
+25. `review_complete` 后所有有权威的 in-scope finding 由同一 supervisor 独占修复所有权，绝不派发新的 implementation worker（仅在宿主绑定 §13.2 的 `Resumed single-writer repair backend` 时可将机械编辑与复验交给已续接的同票单写者会话）。
 26. `implementation_ready` 必须把 acceptance 要求的不同合法 fixture/oracle 分支映射到最终测试、执行日志和已观察或有效复用的 absence evidence；已被最终结构消除的失败机制按 §15 提供消除证据和受影响回归，不能把计划性 witness 原样带过状态门。
 27. closure 只能关闭 frozen finding 或证明由 repair 新引入的直接 regression；discovery snapshot 已存在的问题不能在 closure 中重新发现。
 28. accepted `repair_micro` 使用零 reviewer；任何后续 reviewer dispatch 都必须先显式升级 repair class。
@@ -1827,7 +1860,8 @@ review finding 分类和 repair。代价是需要 work-package admission、exact
 31. 首张 ticket 必须以 `run-start` 为 handoff；completion handoff 必须复用转换证明已有的 post-state collection；后续 ticket 的 clean handoff comparison 与 `pre` capture 共用一次 collection，不引入额外 repository scan。
 32. admitted ticket 顺序、下一张唯一 frontier、authority-backed verifier repair、不影响当前 ticket 的 scope 外变化和行为不变的 execution authority repair 都不得升级为用户授权点；只有 material decision 才提问。
 33. 每条 permitted discovery 必须在 blocker 完成后重放并得到 `0 undisposed paths`；任何新 write path 要么由 bounded rule 纳入 exact scope，要么在编辑前阻塞并进入 execution authority repair 或 material decision。
-34. `SKILL.md` 与每个 reference 只写仓库中立的协议规则。宿主仓库特有的约定属于宿主仓库自己的 instructions；协议层要么写成由 ticket 或 authority 自己声明的通用条件式，要么不写。portability test 固定验证协议层不出现以宿主仓库为限定语的条款。包内示例、测试和 eval 使用虚构的仓库、模块、设备标识与示例地址，不保留具体工作项目名称或真实环境标识。
+34. `SKILL.md` 与每个 reference 只写仓库中立与宿主中立的协议规则。宿主仓库特有的约定属于宿主仓库自己的 instructions；协议层要么写成由 ticket 或 authority 自己声明的通用条件式，要么不写。portability test 固定验证协议层不出现以宿主仓库为限定语的条款，不出现具体宿主或代理厂商名称及专属规则文件名，也不残留已撤回的 monitoring 集成。包内示例、测试和 eval 使用虚构的仓库、模块、设备标识与示例地址，不保留具体工作项目名称或真实环境标识。
+35. `Delivery tier` 只能从 `spec.md` authority body 读取且不得在无显式用户 authority 变更时降级；任何 `Host execution backend` 都必须保持同等的零历史隔离、只读边界、哈希验证与 supervisor 独占验收所有权。
 
 ## 28. 主要源码索引
 
@@ -1836,6 +1870,7 @@ review finding 分类和 repair。代价是需要 work-package admission、exact
 - supervisor status/mode protocol：[references/supervisor-protocol.md](../../skills/execute-tickets/references/supervisor-protocol.md)
 - final gate protocol：[references/final-gate.md](../../skills/execute-tickets/references/final-gate.md)
 - portable execution contract：[references/local-markdown-contract.md](../../skills/execute-tickets/references/local-markdown-contract.md)
+- multi-repository execution contract：[references/multi-repository.md](../../skills/execute-tickets/references/multi-repository.md)
 - admission preflight：[references/admission-preflight.md](../../skills/execute-tickets/references/admission-preflight.md)
 - assurance routing：[references/review-policy.md](../../skills/execute-tickets/references/review-policy.md)
 - immutable review adaptation：[references/review-mechanics.md](../../skills/execute-tickets/references/review-mechanics.md)
@@ -1850,12 +1885,14 @@ review finding 分类和 repair。代价是需要 work-package admission、exact
 - repository-set 编排（`review_state.py` 命令层之上的外层装饰器）：[scripts/repository_state.py](../../skills/execute-tickets/scripts/repository_state.py)
 - ticket lifecycle tool：[scripts/ticket_state.py](../../skills/execute-tickets/scripts/ticket_state.py)
 - gate manifest tool：[scripts/gate_state.py](../../skills/execute-tickets/scripts/gate_state.py)
+- evidence summary tool：[scripts/evidence_summary.py](../../skills/execute-tickets/scripts/evidence_summary.py)
 - review-budget tool：[scripts/review_budget.py](../../skills/execute-tickets/scripts/review_budget.py)
 - run metrics tool：[scripts/metrics_state.py](../../skills/execute-tickets/scripts/metrics_state.py)
 - tracker 路径解析与 `.spec/<feature>` 回退默认值：[scripts/tracker_paths.py](../../skills/execute-tickets/scripts/tracker_paths.py)
 - snapshot/staging tests：[tests/test_review_state.py](../../skills/execute-tickets/tests/test_review_state.py)
 - lifecycle tests：[tests/test_ticket_state.py](../../skills/execute-tickets/tests/test_ticket_state.py)
 - reusable gate tests：[tests/test_gate_state.py](../../skills/execute-tickets/tests/test_gate_state.py)
+- evidence summary tests：[tests/test_evidence_summary.py](../../skills/execute-tickets/tests/test_evidence_summary.py)
 - review-budget tests：[tests/test_review_budget.py](../../skills/execute-tickets/tests/test_review_budget.py)
 - run metrics tests：[tests/test_metrics_state.py](../../skills/execute-tickets/tests/test_metrics_state.py)
 - admission tests：[tests/test_admission_state.py](../../skills/execute-tickets/tests/test_admission_state.py)

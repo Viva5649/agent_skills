@@ -114,6 +114,23 @@ input. The `<feature>` directory name also does not follow `display_title`: it i
 fixed when the directory is first created, because tickets, blocker edges, and
 the receipt path all key off it.
 
+## Delivery tier (optional)
+
+Declare one of `Delivery tier: experiment`, `Delivery tier: standard`, or
+`Delivery tier: release-critical` in the `spec.md` authority body, for example
+under `## 1. Authority and scope`. Keep it out of the presentation block, whose
+sole allowed key is `display_title`. The existing `authority_sha256` covers the
+tier declaration.
+
+- `experiment` requires the spec to explicitly declare default-OFF switches,
+  zero public API/ABI changes, and no default production path merge. Bounded
+  performance exploration and prototype benchmarking can qualify.
+- `standard` is the default when omitted and covers ordinary production and
+  feature changes. Existing specs and tickets remain valid without a declaration.
+- `release-critical` applies to changes touching default production paths,
+  public API/ABI, concurrency or lifecycle, or cross-process protocols that
+  require full-depth supplemental review.
+
 ## Scheduling metadata
 
 Each ticket contains exactly one status line near the top:

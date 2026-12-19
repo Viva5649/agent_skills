@@ -162,8 +162,29 @@ After a verified PASS, harmless protected-state drift may use the deterministic
 rebinding in `working-tree-drift.md`. Retain the original reports and snapshot
 hash, verify the rebinding proof, and use the rebound snapshot for staging or
 final acceptance without dispatching or recording another review round.
-The same supervisor fixes actionable findings; do not dispatch an implementation
-worker after review begins.
+The same supervisor fixes actionable findings; do not dispatch an implementation worker after review begins.
+
+## Host execution backend (optional)
+
+When host governing instructions bind a backend, apply the same isolation and
+evidence rules. Otherwise use the existing sub-agent and supervisor workflow.
+
+- **External read-only reviewer backend.** The host may run reviewers through an
+  isolated external read-only runner with zero inherited conversation history.
+  Keep `HEAD`, the Git index and working tree read-only. Require immutable
+  snapshot and per-path hash checks and separate `Standards` and `Spec` report
+  files with verified hashes. Under `experiment` or `standard`, a host binding
+  may use one isolated read-only pass to write both files without merging or
+  averaging the two axes. Retain reviewer identities and continue or replace
+  the reviewer for closure under `review-policy.md`.
+- **Resumed single-writer repair backend.** After the supervisor classifies the
+  frozen findings and verifies scope, it may send mechanical edits and check
+  reruns to the ticket's resumed external single-writer coding session. End the
+  active write phase before each snapshot and reviewer dispatch. Never spawn a
+  fresh worker to reconstruct frozen findings. Writers and reviewers
+  never overlap. Keep `HEAD` and the Git index read-only and edits within the
+  verified repair scope. The supervisor alone inspects the full diff, accepts
+  verification, requests snapshot capture, and emits status envelopes.
 
 ## Adapt the final review as an integration review
 
@@ -212,6 +233,8 @@ completed ticket and includes every cross-ticket edge, shared owner, and final
 gate exactly once with matching retained identities and hashes. An omission or
 mismatch blocks final review. Do not copy patch hunks, full reports, or command
 logs into the index.
+For an accepted `experiment` inspection, the Review row references the
+supervisor's inspection evidence and marks both per-ticket axes as not required.
 For documentation-only final repairs, retain the entry defined in
 `final-gate.md` in the owning ticket's Completion/deviations row. Reviewers
 receive its verified hash, cited existing authority and bounded edit contract
@@ -232,8 +255,9 @@ First-pass inputs:
 On-demand evidence paths:
 
 - the complete staged feature patch and final snapshot identity;
-- every ticket's accepted per-path hashes, ticket acceptance reports, Standards
-  and Spec reports, and bounded completion record;
+- every ticket's accepted per-path hashes, ticket acceptance reports, applicable
+  Standards and Spec reports or direct inspection evidence, and bounded
+  completion record;
 - final-gate logs and reusable-input evidence;
 - any authorized temporary prerequisite repair consumed by those gates: the
   narrow frozen content, authorization, dependency and hash evidence defined

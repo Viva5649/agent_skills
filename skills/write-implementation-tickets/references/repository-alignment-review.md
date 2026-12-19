@@ -24,6 +24,12 @@ round may be narrowed on the author's authority.
 - A reviewer must not edit, stage, delete, rename, or create repository files.
   The reviewer writes its report and initial manifest. All review artifacts remain under
   `/tmp/write-implementation-tickets/<feature>/review-<N>/`.
+- An optional `Host execution backend` may run the fresh reviewer through an
+  isolated external read-only runner in place of a built-in sub-agent. The same
+  contract applies: zero inherited conversation history, read-only workspace
+  access, a report and initial manifest under
+  `/tmp/write-implementation-tickets/<feature>/review-<N>/`, and a unique
+  host-returned reviewer identifier in the author-owned `dispatch.json`.
 
 If a required fresh reviewer cannot be started, stop before publication. The
 author does not fall back to a same-context or author self-review.

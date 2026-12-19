@@ -7,10 +7,21 @@ import json
 import math
 from pathlib import Path
 import re
+from unicodedata import east_asian_width
 import xml.etree.ElementTree as ET
 
 
 NUMBER = r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?"
+FONT_SIZE_DECLARATION = re.compile(r"(?:^|;)\s*font-size\s*:\s*([^;]+)", re.I)
+DEFAULT_FONT_SIZES = {
+    "outer-title": 24, "metric-value": 24,
+    "frame-title": 20, "module-title": 20, "perspective-title": 20,
+    "node-title": 16, "duty-title": 16, "annotation-title": 16,
+    "body-text": 14, "duty-body": 14, "mini-title": 14, "section-title": 14,
+    "boundary-title": 14, "band-title": 14,
+    "note": 12, "edge-label": 12, "edge-operation": 12, "chip-label": 12,
+    "module-type": 12, "module-note": 12, "step-label": 12,
+}
 
 
 def numbers(value):
@@ -71,6 +82,57 @@ def inside_segment(a, b, box):
     return y < a[1] < y + h and max(min(a[0], b[0]), x) < min(max(a[0], b[0]), x + w)
 
 
+def font_size(value):
+    match = re.fullmatch(rf"({NUMBER})(?:px)?", value.strip(), re.I)
+    if match:
+        size = float(match[1])
+        if math.isfinite(size) and size >= 0:
+            return size
+    return None
+
+
+def class_font_sizes(source):
+    sizes = DEFAULT_FONT_SIZES.copy()
+    for style in re.findall(r"<style\b[^>]*>(.*?)</style\s*>", source, re.I | re.S):
+        style = re.sub(r"/\*.*?\*/", "", style, flags=re.S)
+        for selectors, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", style):
+            for value in FONT_SIZE_DECLARATION.findall(declarations):
+                size = font_size(value) if value.strip().lower().endswith("px") else None
+                if size is None:
+                    continue
+                for selector in selectors.split(","):
+                    match = re.fullmatch(r"(?:[.#]?[\w-]+\s+)*\.([\w-]+)", selector.strip())
+                    if match:
+                        sizes[match[1]] = size
+    return sizes
+
+
+def text_box(element, sizes):
+    try:
+        x, y = (float(element.get(axis, "")) for axis in ("x", "y"))
+    except ValueError:
+        return None
+    if not (math.isfinite(x) and math.isfinite(y)):
+        return None
+    if any(span.tag.rsplit("}", 1)[-1] == "tspan" and {"x", "y", "dx", "dy"}.intersection(span.attrib)
+           for span in element.iter()):
+        return None
+    content = "".join(element.itertext()).strip()
+    if not content:
+        return None
+
+    inline = re.sub(r"/\*.*?\*/", "", element.get("style", ""), flags=re.S)
+    values = [element.get("font-size", ""), *FONT_SIZE_DECLARATION.findall(inline)]
+    size = next((size for value in reversed(values) if (size := font_size(value)) is not None), None)
+    if size is None:
+        size = max((sizes[cls] for cls in element.get("class", "").split() if cls in sizes), default=14.0)
+    width = size * sum(1.0 if east_asian_width(char) in ("W", "F") else 0.35 if char.isspace() else 0.6
+                       for char in content)
+    anchor = element.get("text-anchor", "start")
+    left = x - {"middle": width / 2, "end": width}.get(anchor, 0)
+    return left, y - 0.85 * size, left + width, y + 0.25 * size
+
+
 def check(source, min_entry=18, max_label_distance=48):
     issues, roots = [], []
     coverage = {"svgs": 0, "edges": 0, "checked_edges": 0, "checked_labels": 0, "skipped": 0}
@@ -86,6 +148,7 @@ def check(source, min_entry=18, max_label_distance=48):
             report("invalid_svg", f"svg[{i}]", str(error), "修正 SVG XML 结构后重试")
     if not roots:
         report("no_svg", "$", "未找到可解析的内嵌 SVG", "输入含完整 SVG 的 HTML 或独立 SVG")
+    sizes = class_font_sizes(source)
     all_ids = Counter(e.get("id") for root in roots for e in root.iter() if e.get("id"))
     for name, count in all_ids.items():
         if count > 1:
@@ -179,6 +242,7 @@ def check(source, min_entry=18, max_label_distance=48):
             if min(h1[0], h2[0]) < x < max(h1[0], h2[0]) and min(v1[1], v2[1]) < y < max(v1[1], v2[1]):
                 report("edge_crossing", f"{prefix}/#{first},#{second}", "两条连线内部交叉", "调整端口与通道；有意汇合应将交点设为各连线的端点", point=[x, y])
 
+        checked_labels = set()
         for e in labels:
             name = e.get("data-edge-label")
             if not name:
@@ -198,12 +262,35 @@ def check(source, min_entry=18, max_label_distance=48):
                 report("unsupported_label_position", path(e), "标签锚点不是显式单点坐标", "在实际渲染中检查 tspan 或 textPath 的位置", "warning")
                 continue
             coverage["checked_labels"] += 1
-            if not "".join(e.itertext()).strip():
+            content = "".join(e.itertext()).strip()
+            if not content:
                 report("empty_label", path(e), "连线标签为空", "填写动作与对象，或删除不需要的标签")
             route = edges[name][1]
             nearest = min(distance(xy, a, b) for a, b in zip(route, route[1:]))
             if nearest > max_label_distance:
                 report("distant_label", path(e), "标签锚点远离对应连线", "将标签整体移近对应线段，或扩大局部间距", "warning", distance=round(nearest, 1))
+            elif content:
+                checked_labels.add(e)
+
+        if not checked_labels:
+            continue
+        checked_boxes, other_boxes = [], []
+        for e in root.iter():
+            if e.tag.rsplit("}", 1)[-1] == "text" and e.get("data-legend") != "true" and not transformed(e):
+                box = text_box(e, sizes)
+                if box is not None:
+                    (checked_boxes if e in checked_labels else other_boxes).append((e, box))
+
+        label_elements = set(labels)
+        pairs = itertools.chain(itertools.combinations(checked_boxes, 2), itertools.product(checked_boxes, other_boxes))
+        for (a, (ax1, ay1, ax2, ay2)), (b, (bx1, by1, bx2, by2)) in pairs:
+            if b in label_elements:
+                pad_x, pad_y = (0, 0) if a.get("data-edge-label") == b.get("data-edge-label") else (4, 6)
+            else:
+                pad_x, pad_y = 2, 2
+            # Each text box contributes its own padding to the clearance.
+            if max(ax1, bx1) < min(ax2, bx2) + 2 * pad_x and max(ay1, by1) < min(ay2, by2) + 2 * pad_y:
+                report("text_overlap", f"{path(a)}, {path(b)}", "文字框可能重叠或距离过近", "调整标签位置、行距或通道间距，并在真实渲染中复看", "warning")
     return {"ok": not any(i["severity"] == "error" for i in issues), "issues": issues, "coverage": coverage,
             "manual_checks": ["真实文字边界、穿字、字号与字形回退", "标签含义、编号解释及标签归属是否易读", "箭头形状、分组背景避让、线段端点处的接触", "CSS 几何覆盖、嵌套 SVG 与浏览器宽窄屏显示"]}
 

@@ -2,7 +2,7 @@
 
 > 本文面向要修改 `audit-docs-landscape` 的维护者，解释缺口推导、导航检查、输出和设计取舍。运行时行为以 [SKILL.md](../../skills/audit-docs-landscape/SKILL.md) 和 [报告模板](../../skills/audit-docs-landscape/references/report-template.md) 为准；本文是该 Skill 的权威设计说明，不作为安装包的运行依赖。
 >
-> 单篇文档的可读性优化与独立审阅见 [`optimize-docs-readability` 设计](./optimize-docs-readability-design.md)。两份设计各自维护所属 Skill；共同术语沿用根 `CONTEXT.md`。
+> 单篇文档的可读性优化与独立审阅见 [`optimize-docs-readability` 设计](./optimize-docs-readability-design.md)。两份设计各自维护所属 Skill，并在各自第 6 节内联共同术语。
 >
 > **按需要读**：修改 `SKILL.md` 看第 7–11 节和第 14 节；了解取舍与依据看第 12、17 节；查验证记录看第 13 节，查决策出处看第 15 节，查待决问题看第 16 节。第 14.1 节约束设计维护者，第 14.2 节约束 Skill 的运行时行为。
 
@@ -51,21 +51,31 @@ Agent-directed file、代码注释、docstring 和标识符命名不属于默认
 | `codebase-documenter` | 撰写 README、架构文档、API 文档、注释 | 本 Skill 指出缺口与归属，由它撰写 |
 | `neat-freak` | 让文档、规则文件、agent memory 与代码和运行时行为对齐 | 它查语义是否与代码相符；本 Skill 查文档需求是否被满足与入口能否到达 |
 | `spec-miner` | 从既有代码逆向出规格、依赖图、API 文档 | 本 Skill 只指出缺口并交给它生产内容 |
-| `domain-modeling` | 建立 `CONTEXT.md` 和 `docs/adr/` | 它承接决策理由缺失、ADR 等 finding |
+| `domain-modeling` | 建立领域词汇表和 `docs/adr/` | 它承接决策理由缺失、ADR 等 finding |
 | `ce-doc-review` | 审查需求、计划、spec 和设计方案的正确性、完整性与可行性 | 本 Skill 不判断方案是否成立 |
 | `codebase-design` | 让模块对 AI 可导航 | 目标读者不同，本 Skill 优化真人导航；冲突时本 Skill 范围内以真人读者为准 |
 
 ## 6. 领域语言
 
-本设计的术语是根 [`CONTEXT.md`](../../CONTEXT.md) 的 topic `Documentation Readability`，不新建 context 文件。
+以下术语由本设计自包含维护，Skill 输出与后续修改必须沿用术语原名，不得替换为「禁止别名」列的说法：
 
-该 topic 定义：Repository documentation、Reader、Purpose、Purpose confusion、Reader-transferred work、Intrinsic difficulty、Reader loss、Documentation gap、Orphan document、Doc landscape、Agent-directed file、两个 Skill 名，以及这两份设计的合称（Documentation Readability design）。术语定义与 `_Avoid_` 别名以 `CONTEXT.md` 为准，本文不重复。
+| 术语 | 定义 | 禁止别名（`_Avoid_`） |
+| --- | --- | --- |
+| **Repository documentation** | 面向真人读者、存放在仓库中的文档：任意层级的 `README`、`docs/` 下的 Markdown、架构说明、onboarding、runbook、ADR 与仓库根目录设计文档；不含代码注释、docstring、标识符与 Agent-directed file | Docs、code documentation |
+| **Reader** | 文档所服务的一类真人读者，按其打开文档时的处境和目标界定（如「决定是否接入本项目的人」，而不是「后端工程师」） | Persona、audience、job title |
+| **Purpose** | 文档帮助 Reader 完成的唯一任务，取自 Diátaxis：`TUTORIAL`（带着走一遍）、`HOW-TO`（完成具体任务）、`REFERENCE`（查一个事实）或 `EXPLANATION`（理解为什么） | Document type、topic、section |
+| **Purpose confusion** | 一篇文档同时承载两种及以上 Purpose，因阅读模式冲突（如 `TUTORIAL` 顺序读而 `REFERENCE` 跳读）同时拖累两类 Reader | Poor structure、disorganised document |
+| **Reader-transferred work** | 作者本可完成却转嫁给 Reader 的工作，如判断文档是否适用于自己、过滤给其他 Reader 的内容、查未解释术语或记号、辨别别名、补全缺失步骤或线性扫描定位章节 | Extraneous load、cognitive burden、bad writing |
+| **Intrinsic difficulty** | 主题本身复杂导致的阅读费力，而非文档呈现造成的问题；不构成可读性缺陷 | Reader-transferred work、poor readability |
+| **Reader loss** | 在具名位置发生的具体 Reader-transferred work（读不懂哪句、卡在哪步、需暂存哪个未定义概念或形成了什么错误预期） | Unclear wording、confusing、needs improvement |
+| **Documentation gap** | 因具名代码产物而应存在、却缺失的文档，须同时指明服务的 Reader 及其卡住时机；仅凭通用清单列出的缺项不算 Documentation gap | Missing documentation、documentation coverage |
+| **Orphan document** | 仓库中存在、但没有任何被追踪 Markdown 文件链向它的 Repository documentation；不计代码注释或外部链接，因此可能过报 | Unused document、dead document |
+| **Doc landscape** | 一个仓库文档的整体全貌：现有文档、文档间链接图，以及代码结构蕴含的应存在文档集合 | Documentation coverage、docs tree |
+| **Agent-directed file** | 读者是模型而非真人的指令文件（如 `AGENTS.md`、`CLAUDE.md`、`SKILL.md`、`.cursorrules` 及被它们纳为自身规则的引用文件），不属 Repository documentation | Repository documentation、docs |
+| **`optimize-docs-readability`** | 面向具名 Repository documentation 或当前面向真人长文草稿的可读性优化与独立审阅 Skill；中文技术文档配合 `tech-doc-style-chinese` 处理句段与排版，范围不隐式扩展至全仓库 | `audit-docs-landscape`、documentation writer |
+| **`audit-docs-landscape`** | 盘点单仓库 Doc landscape、从代码证据推导 Documentation gap 并报告导航问题与 Orphan document 的 Skill；只读仓库，每条缺口均指派落地归属 | `optimize-docs-readability`、documentation generator |
 
-三点属于审查流程细节而非词汇表内容，记在这里：
-
-- 四种 Purpose 取自 Diátaxis：`TUTORIAL`（带着走一遍）、`HOW-TO`（完成一个具体任务）、`REFERENCE`（查一个事实）、`EXPLANATION`（理解为什么）。
-- Purpose confusion 之所以是问题，是因为不同 Purpose 的阅读模式相反——`TUTORIAL` 要顺序读，`REFERENCE` 要跳读——混在一篇里两类 Reader 都被拖累。
-- **Viewer**：调用这两个 Skill、并阅读其 findings 的人。它不是 `CONTEXT.md` 的术语。与 Reader 必须分清——Reader 是被审查文档的读者，Viewer 是审查输出的读者。
+- **Viewer**：调用这两个 Skill、并阅读其 findings 的人。与 Reader 必须分清：Reader 是被审查文档的读者，Viewer 是审查输出的读者。
 
 ## 7. 判定基础
 
@@ -108,11 +118,8 @@ Viewer 在 2026-09-03 选择自动推定，而不是每篇都问。已有文档�
 
 | 排除项 | 理由与处理 |
 | --- | --- |
-| Agent-directed file | 读者是模型。按读者和指令引用关系判定，不仅匹配 `AGENTS.md`、`CLAUDE.md`、`SKILL.md` 等文件名；被指令文件纳为自身规则的文档也排除，例如根 `AGENTS.md` 引用的 `docs/agents/*`。审查者仍可读取这些文件中的项目约定，作为文档需求的证据；显式要求纳入时，将 Reader 判定为维护指令的人，保留指令语义 |
-| 由脚本或模板反复生成的产物 | 修改会被下次生成覆盖。发现 generator 时报告应审查模板或 generator，并停止对该产物的内容判断 |
+| Agent-directed file | 读者是模型。按读者和指令引用关系判定，不仅匹配 `AGENTS.md`、`CLAUDE.md`、`SKILL.md` 等文件名；被指令文件纳为自身规则的文档也排除（例如目标仓库中由 `AGENTS.md` 引用的内部规则文档）。审查者仍可读取这些文件中的项目约定，作为文档需求的证据；显式要求纳入时，将 Reader 判定为维护指令的人，保留指令语义 |
 | 代码内文档 | 注释、docstring、标识符命名不属于 Repository documentation |
-| 外部约定格式 | LICENSE、法律声明、Changelog 规范格式、第三方模板的措辞和固定结构不做改写 |
-| Intrinsic difficulty | 主题本身难不能用来证明文档缺陷或缺口 |
 
 ## 9. 仓库盘点协议
 
@@ -175,6 +182,7 @@ Viewer 要求盘点一个仓库的文档全貌。低频、全仓库范围。
 - 仓库规模超出一次会话能建立可信模块清单的范围 → 报告实际覆盖到的范围，不假装完整。
 - 没有 README 或任何入口文档 → 这本身是头号 finding，导航检查退化为"入口不存在"，不再遍历。
 - 探针需要的代码证据读不到（如构建配置缺失）→ 报告该探针未执行及原因，不用通用清单补位。
+- 候选缺口没有具名代码证据 → 直接丢弃，不作为可能性报告。
 
 ## 10. 目录与加载
 
@@ -240,8 +248,8 @@ Viewer 在 2026-09-03 选择先不做评测、直接使用。以下区分拟议�
 
 | 对象 | 验证什么 |
 | --- | --- |
-| 全仓库跑 `audit-docs-landscape` | 当时根目录仍无 README，但已新增 `docs/README.md`，面向要修改 Skill 的维护者，指向 `docs/design/` 与 `docs/agents/`。先判定它能否作为全仓库入口，再判断是否进入第 9.5 节的入口不存在分支；这是该分支的边界样本 |
-| `docs/agents/*` | 原合并设计的可读性自审已暴露按文件名排除的缺陷：根 `AGENTS.md` 引用这些文件作为自身规则，读者是模型。两份 Skill 的排除规则均需按读者和指令引用关系执行，见第 8.2 节 |
+| 全仓库跑 `audit-docs-landscape` | 2026-09 历史边界样本：当时根目录尚无 README，只有 `docs/README.md`；用于测试入口判定及第 9.5 节的入口不存在分支 |
+| 历史边界样本（当时仓库内的 `docs/agents/*`） | 原合并设计的可读性自审暴露了按文件名排除的缺陷：被 `AGENTS.md` 引用的规则文件读者同样是模型。两份 Skill 的排除规则均改为按读者和指令引用关系执行，见第 8.2 节（该目录后已随仓库精简移除） |
 
 ### 13.2 判据是否成立的判定标准
 
@@ -254,12 +262,12 @@ Viewer 通过报告中无缺口的探针与无法执行项，判断各项检查�
 
 ### 13.3 引入评测的触发条件
 
-出现以下任一情况时，按 `skill-creator` 的评测流程补 eval：
+出现以下任一情况时，按 `anthropic-skill-creator` 的评测流程补 eval：
 
 - 同一条判据在不同仓库上表现相反，无法靠读 `SKILL.md` 判断哪次是对的。
 - 修改判据措辞后无法确认是改好了还是改坏了。
 - 第 7.4 节的无证据禁令被违反，findings 建立在虚构 Reader 上。
-- 第 8.2 节的 Intrinsic difficulty 排除失效，主题本身难被当作文档缺陷。
+- 缺少具名代码证据的通用清单项反复混入缺口报告。
 
 ### 13.4 2026-09-07 修正验证
 
@@ -267,7 +275,7 @@ Viewer 通过报告中无缺口的探针与无法执行项，判断各项检查�
 | --- | --- |
 | 导航规则 | 对 `README → guide`、`a ↔ b` 和一个无入链文档做内存图遍历：两个互链文档均不可达；无入链文档同时符合 Orphan 与不可达，合并报告；入口自身无入链不报缺陷。后续修改导航规则时复核这组反例 |
 | 指令与设计 | 静态核对读者取证、指令引用排除、导航可达性和按审查目标分工；不将可读性审查当作方案正确性验证 |
-| Skill 格式 | `audit-docs-landscape` 通过 `skill-creator` 的 `quick_validate.py`；同时修正 description 中冒号需要 YAML 引号的问题 |
+| Skill 格式 | `audit-docs-landscape` 通过 `anthropic-skill-creator`（当时称 `skill-creator`）的 `quick_validate.py`；同时修正 description 中冒号需要 YAML 引号的问题 |
 
 以上不代表完成真实仓库的 Skill 效果评测。首轮人工验证仍按第 13.1 节列出的证据需求进行。
 
@@ -287,12 +295,11 @@ Viewer 通过报告中无缺口的探针与无法执行项，判断各项检查�
 3. 独立审阅为 review-only：仅允许按第 11 节创建审查报告及输出目录，不改被审仓库。
 4. 每条缺失 finding 指名代码证据，说明具体 Reader 在何时被卡住，指定落地归属；无证据的通用清单项不报。
 5. Agent-directed file 默认排除；按读者与指令引用关系分类，显式纳入时 Reader 为维护者，并保留指令语义。
-6. 生成产物的内容判断应转向 generator 或模板；代码内文档、法律措辞与外部固定格式不做可读性改写。
-7. Intrinsic difficulty 不是缺陷。
-8. findings 按被卡住的代价排序；与可读性 findings 不分级的不对称由修复成本决定，不统一。
-9. Orphan 与入口不可达分别判定，同一文档符合两项时合并；入口自身无入链不报缺陷，报告被追踪 Markdown 的统计限制。
-10. 输出必须报告无缺口探针、无法执行项及原因，并核对五个探针、四项导航检查和实际覆盖范围。
-11. 本 Skill 不从零撰文、不逆向规格、不做文档与代码的漂移对账；证据自查不冒充独立复核。
+6. 代码内文档（注释、docstring、标识符）不纳入 Repository documentation 盘点。
+7. findings 按被卡住的代价排序；与可读性 findings 不分级的不对称由修复成本决定，不统一。
+8. Orphan 与入口不可达分别判定，同一文档符合两项时合并；入口自身无入链不报缺陷，报告被追踪 Markdown 的统计限制。
+9. 输出必须报告无缺口探针、无法执行项及原因，并核对五个探针、四项导航检查和实际覆盖范围。
+10. 本 Skill 不从零撰文、不逆向规格、不做文档与代码的漂移对账；证据自查不冒充独立复核。
 
 ## 15. 决策来源
 
@@ -304,8 +311,8 @@ Viewer 通过报告中无缺口的探针与无法执行项，判断各项检查�
 | 评测时机 | 2026-09-03 | 先不评测，直接用 |
 | Review-only | 2026-09-03 | 出缺口与导航 findings，指定落地归属，不改仓库文件 |
 | 命名候选 | 2026-09-03 | `docs-coverage-audit` 被否决——coverage 易联想测试覆盖率，且盖不住导航检查 |
-| 命名形式 | 2026-09-03 | Skill 名用动词原形，不用 `-ing`：`review-docs-readability`、`audit-docs-landscape`。与本仓库既有 `write-implementation-tickets`、`execute-tickets` 一致 |
-| 领域语言归属 | 2026-09-03 | 不新建 context 文件，术语作为一个 topic 加入根 `CONTEXT.md`。当时与它并列的 `Requirement Progress Monitoring` topic 已随 spec-monitor 一并删除，该文件现在只有本设计这一个 topic |
+| 命名形式 | 2026-09-03 | Skill 名用动词原形，不用 `-ing`：`review-docs-readability`（后更名为 `optimize-docs-readability`）、`audit-docs-landscape`。与本仓库既有 `write-implementation-tickets`、`execute-tickets` 一致 |
+| 领域语言归属 | 2026-09-03 / 2026-12-19 | 早期作为 topic 存放在仓库根 `CONTEXT.md`；2026-12-19 移除 `CONTEXT.md`，将术语定义与禁止别名直接内联到本设计与 `optimize-docs-readability` 设计第 6 节，实现设计文档与 Skill 自闭环 |
 | 分发 | 2026-09-03 | 两个 Skill 落盘后如何分发到 agent 目录由 Viewer 自己处理，不在本设计范围内 |
 | 理论依据 | 2026-09-03 | 原合并设计采纳 Reader-transferred work 与 Intrinsic difficulty 排除；本 Skill 以代码证据推导缺口，并据此与可读性审查划分职责 |
 | 审查修正 | 2026-09-07 | Viewer 确认：`audit-docs-landscape` 增加入口不可达检查，保留 Orphan 定义，补齐读者取证与指令引用排除；可读性审查的相关修正记录见其设计 |
@@ -333,5 +340,4 @@ Viewer 通过报告中无缺口的探针与无法执行项，判断各项检查�
 | 来源 | 作用 |
 | --- | --- |
 | `github/awesome-copilot@documentation-writer` | 接触 Diátaxis 四种 Purpose 分类的参照入口。其流程是 Clarify → Propose Structure → Generate，纯生成无审查路径，因此只借分类判据，不借流程 |
-| [`CONTEXT.md`](../../CONTEXT.md) | 本设计术语的权威定义及禁止混用的别名 |
 | [`optimize-docs-readability-design.md`](./optimize-docs-readability-design.md) | Reader-transferred work 原理的完整论证、单篇可读性审查及双方职责分工 |

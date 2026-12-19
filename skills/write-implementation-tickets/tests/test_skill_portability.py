@@ -324,6 +324,31 @@ class SkillPortabilityTest(unittest.TestCase):
                     excerpt = normalized[max(0, found - 70) : found + 70]
                     self.assertEqual(-1, found, f"{document.name}: ...{excerpt}...")
 
+    def test_protocol_layer_carries_no_host_or_agent_vendor_names(self) -> None:
+        documents = [
+            SKILL_ROOT / "SKILL.md",
+            *sorted((SKILL_ROOT / "references").glob("*.md")),
+        ]
+        for document in documents:
+            content = document.read_text(encoding="utf-8").casefold()
+            for name in ("codex", "dispatch-codex-worker", "gemini.md", "antigravity", "claude"):
+                with self.subTest(document=document.name, name=name):
+                    self.assertEqual(-1, content.find(name))
+
+    def test_external_reviewer_uses_the_same_read_only_admission_contract(self) -> None:
+        review = REVIEW_CONTRACT_PATH.read_text(encoding="utf-8")
+        backend = review.partition("- An optional `Host execution backend`")[2]
+        backend = " ".join(backend.partition("\n\n")[0].split())
+
+        for invariant in (
+            "isolated external read-only runner",
+            "zero inherited conversation history",
+            "read-only workspace access",
+            "report and initial manifest under `/tmp/write-implementation-tickets/<feature>/review-<N>/`",
+            "unique host-returned reviewer identifier in the author-owned `dispatch.json`",
+        ):
+            self.assertIn(invariant, backend)
+
     def test_authoring_requires_a_fresh_repository_alignment_reviewer(self) -> None:
         author_review = AUTHOR_REVIEW_PROTOCOL_PATH.read_text(encoding="utf-8")
         review_bundle = f"{SKILL_TEXT}\n{author_review}"
@@ -425,6 +450,32 @@ class SkillPortabilityTest(unittest.TestCase):
             self.assertIn(invariant, CONTRACT_TEXT)
 
         self.assertIn("no front matter or presentation", TEMPLATE_TEXT)
+
+    def test_delivery_tier_is_optional_authority_before_candidate_hashing(self) -> None:
+        skill = " ".join(SKILL_TEXT.split())
+        tier = CONTRACT_TEXT.partition("## Delivery tier (optional)\n")[2]
+        tier = " ".join(tier.partition("\n## ")[0].split())
+
+        for value in ("experiment", "standard", "release-critical"):
+            self.assertIn(f"`{value}`", skill)
+            self.assertIn(f"`Delivery tier: {value}`", tier)
+        self.assertIn("If omitted, use `standard` without asking", skill)
+        self.assertIn("`Delivery tier: experiment` in the first proposal", skill)
+        self.assertIn("confirmed tier in the spec authority body before candidate hashing", skill)
+        self.assertIn("`spec.md` authority body", tier)
+        self.assertIn("Keep it out of the presentation block", tier)
+        self.assertIn("sole allowed key is `display_title`", tier)
+        self.assertIn("`authority_sha256` covers the tier declaration", tier)
+        self.assertIn("`standard` is the default when omitted", tier)
+        self.assertIn("Existing specs and tickets remain valid without a declaration", tier)
+        for condition in (
+            "default-OFF switches",
+            "zero public API/ABI changes",
+            "no default production path merge",
+        ):
+            self.assertIn(condition, tier)
+        presentation = CONTRACT_TEXT.partition("```markdown\n---\n")[2].partition("\n---\n")[0]
+        self.assertEqual(["display_title"], [line.split(":", 1)[0] for line in presentation.splitlines()])
 
     def test_ready_for_agent_requires_content_addressed_admission(self) -> None:
         for invariant in (

@@ -62,6 +62,32 @@ class DiagramChecks(unittest.TestCase):
         self.assertIn("distant_label", codes(source))
         self.assertNotIn("distant_label", codes(source.replace('y="285"', 'y="85"')))
 
+    def test_overlapping_different_edge_labels_trigger_warning(self):
+        source = ('<path id="a" class="edge" d="M20,438 H400"/>'
+                  '<path id="b" class="edge" d="M20,458 H400"/>'
+                  '<text id="first-label" class="edge-label" data-edge-label="a" x="216" y="424">继续处理</text>'
+                  '<text id="second-label" class="edge-label" data-edge-label="b" '
+                  'x="340" y="444" text-anchor="end">还有批次：处理下一批</text>')
+        result = checker.check(svg(source))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual([(issue["code"], issue["severity"], issue["path"]) for issue in result["issues"]],
+                         [("text_overlap", "warning", "svg[1]/#first-label, svg[1]/#second-label")])
+
+    def test_edge_label_overlapping_card_title_triggers_warning(self):
+        source = ('<path id="a" class="edge" d="M20,114 H400"/>'
+                  '<rect class="card" x="170" y="80" width="140" height="32"/>'
+                  '<text class="node-title" x="180" y="100">任务编排</text>'
+                  '<text class="edge-label" data-edge-label="a" x="225" y="100">提交任务</text>')
+        self.assertIn(("text_overlap", "warning"),
+                      {(issue["code"], issue["severity"]) for issue in checker.check(svg(source))["issues"]})
+
+    def test_multiline_label_on_same_edge_does_not_trigger_text_overlap(self):
+        source = ('<path id="a" class="edge" d="M20,114 H400"/>'
+                  '<text class="edge-label edge-operation" data-edge-label="a" x="180" y="80">读取通用配置</text>'
+                  '<text class="edge-label" data-edge-label="a" x="180" y="100">配置接口（只读）</text>')
+        self.assertNotIn("text_overlap", codes(source))
+        self.assertIn("text_overlap", codes(source.replace('y="80"', 'y="90"')))
+
     def test_unbound_label_and_unsupported_geometry_are_disclosed(self):
         source = '<path class="edge" d="M20,100 Q100,20 200,100"/><g transform="translate(10 20)"><rect class="card" x="20" y="20" width="50" height="50"/></g><text class="edge-label" x="30" y="40">说明</text>'
         report = checker.check(svg(source))
@@ -90,12 +116,48 @@ class DiagramChecks(unittest.TestCase):
                 if layout != "palette":
                     self.assertGreater(report["coverage"]["checked_labels"], 0)
 
+    def test_template_and_examples_pass_check_without_meta_captions(self):
+        assets = PACKAGE / "assets"
+        pages = [assets / "architecture-template.html", *sorted((assets / "examples").glob("*.html"))]
+        self.assertEqual({page.stem for page in pages[1:]}, set(examples.LAYOUTS))
+        for page in pages:
+            with self.subTest(page=page.name):
+                source = page.read_text(encoding="utf-8")
+                result = checker.check(source)
+                self.assertTrue(result["ok"], result)
+                self.assertEqual(result["issues"], [])
+                self.assertEqual(result["coverage"]["skipped"], 0)
+                if page.stem in {"layered", "nested"}:
+                    caption = re.search(r"<figcaption>(.*?)</figcaption>", source, re.S).group(1)
+                    meta_captions = ("入口用琥珀色", "入口用黄色") if page.stem == "layered" else ("子模块使用卡片背景",)
+                    for meta_caption in meta_captions:
+                        self.assertNotIn(meta_caption, caption)
+
+    def test_card_uses_the_node_tint(self):
+        node = examples.Node("n", (0, 0, 100, 80), "module-review", "标题", ["正文"], tinted=True)
+        self.assertIn('class="card card-tinted"', examples.card(node))
+
+    def test_multi_view_omits_redundant_step_labels(self):
+        self.assertNotIn("继续处理", examples.render("multi-view"))
+
+    def test_nested_omits_color_inheritance_labels(self):
+        self.assertNotIn("继承外层主色", examples.render("nested"))
+
+    def test_template_adapter_uses_green(self):
+        template = (PACKAGE / "assets/architecture-template.html").read_text(encoding="utf-8")
+        declarations = re.search(r"\.module-adapter\s*\{([^}]*)\}", template).group(1)
+        self.assertRegex(declarations, r"--module-color:\s*var\(--green\)")
+        self.assertNotIn("var(--teal)", declarations)
+
     def test_palette_compares_all_colors_with_equal_sample_geometry(self):
         page = checker.ET.fromstring(re.search(r"<svg\b.*?</svg>", examples.render("palette"), re.S).group())
         samples = [g for g in page.iter("{http://www.w3.org/2000/svg}g")
                    if g.get("id", "").startswith("palette-")]
-        self.assertEqual({g.get("id") for g in samples},
-                         {f"palette-{color}" for color in ("gold", "orange", "red", "blue", "purple", "green", "teal")})
+        self.assertEqual([g.get("id") for g in samples],
+                         [f"palette-{color}" for color in ("yellow", "pink", "blue", "purple", "green", "teal", "grey")])
+        self.assertIn("--module-text:var(--yellow-text);", samples[0].get("style"))
+        for group in samples[1:]:
+            self.assertNotIn("--module-text:", group.get("style"))
         geometry = []
         for group in samples:
             rects = group.findall("{http://www.w3.org/2000/svg}rect")
@@ -104,6 +166,29 @@ class DiagramChecks(unittest.TestCase):
             geometry.append([(float(r.get("x")) - x, float(r.get("y")) - y,
                               float(r.get("width")), float(r.get("height"))) for r in rects])
         self.assertTrue(all(sample == geometry[0] for sample in geometry))
+
+    def test_template_tokens(self):
+        template = (PACKAGE / "assets/architecture-template.html").read_text(encoding="utf-8")
+        for token in ("--red-bg", "--red-chip", "--orange-bg", "--orange-chip", "--gold", "--gold-bg", "--gold-chip"):
+            self.assertNotIn(token, template)
+        for token in ("--yellow", "--yellow-text", "--yellow-bg", "--yellow-chip", "--pink", "--pink-bg", "--pink-chip"):
+            self.assertIn(token, template)
+
+        style = re.search(r"<style>(.*?)</style>", template, re.S).group(1)
+        style = re.sub(r"/\*.*?\*/", "", style, flags=re.S)
+        sizes = {float(size) for size in re.findall(r"font-size\s*:\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))px\b", style)}
+        self.assertTrue(sizes <= {12, 14, 16, 20, 24}, sizes)
+
+        for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", style):
+            with self.subTest(selector=selector.strip()):
+                if re.search(r"\.(?:module|perspective)-[\w-]+", selector):
+                    self.assertNotRegex(declarations, r"var\(\s*--(?:red|orange)\b")
+                edge_selectors = set(re.findall(r"\.k-[\w-]+", selector))
+                if edge_selectors - {".k-fail"}:
+                    edge_colors = re.findall(r"--edge:\s*([^;]+)", declarations)
+                    self.assertTrue(edge_colors)
+                    for color in edge_colors:
+                        self.assertIn(color.strip(), {"var(--edge-strong)", "var(--line-strong)"})
 
     def test_template_and_examples_place_legends_outside_figure_panels(self):
         class LegendParser(HTMLParser):

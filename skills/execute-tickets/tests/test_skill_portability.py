@@ -362,6 +362,58 @@ class SkillPortabilityTest(unittest.TestCase):
         self.assertIn("must not re-audit byte-identical ticket-local", normalized_mechanics)
         self.assertIn("new P0/P1", normalized_mechanics)
 
+    def test_delivery_tier_routes_ticket_assurance_and_supplemental_review(self) -> None:
+        skill = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        policy = (SKILL_ROOT / "references/review-policy.md").read_text(encoding="utf-8")
+        gate = (SKILL_ROOT / "references/final-gate.md").read_text(encoding="utf-8")
+        tier = policy.partition("## Delivery tier (optional)\n")[2].partition("\n## ")[0]
+        tier = " ".join(tier.split())
+        gate = " ".join(gate.split())
+
+        for value in ("experiment", "standard", "release-critical"):
+            self.assertIn(f"`{value}`", skill)
+            self.assertIn(f"**`{value}`**", tier)
+        self.assertIn("from the `spec.md` authority body", tier)
+        self.assertIn("Use `standard` when omitted", tier)
+        self.assertIn("without an explicit user authority change", tier)
+        self.assertIn("default-OFF switches, zero public API/ABI changes, and no default production path merge", tier)
+        self.assertIn("supervisor inspects the complete immutable candidate delta directly", tier)
+        self.assertIn("zero per-ticket reviewer rounds", tier)
+        self.assertIn("`ticket_result` in `review_budget.py` without a per-ticket `review_round`", tier)
+        self.assertIn("escalate to `standard` or `high-risk` assurance", tier)
+        self.assertIn("`final_review/integration_review/integration_risk`", tier)
+        self.assertIn("full dual-axis per-ticket and final integration review", tier)
+        self.assertIn("`skipped-by-delivery-tier: experiment` in the existing final-review evidence", gate)
+        self.assertIn("The skip does not block feature acceptance", gate)
+        self.assertIn("`depth:focused` under `standard` (the default)", gate)
+        self.assertIn("`depth:full` under `release-critical`", gate)
+        self.assertIn("use `depth:auto` for the `standard` fallback", gate)
+
+    def test_host_execution_backend_preserves_isolation_and_supervisor_ownership(self) -> None:
+        mechanics = (SKILL_ROOT / "references/review-mechanics.md").read_text(encoding="utf-8")
+        backend = mechanics.partition("## Host execution backend (optional)\n")[2]
+        backend = " ".join(backend.partition("\n## ")[0].split())
+        reviewer, _, repair = backend.partition("**Resumed single-writer repair backend.**")
+
+        for invariant in (
+            "isolated external read-only runner with zero inherited conversation history",
+            "`HEAD`, the Git index and working tree read-only",
+            "immutable snapshot and per-path hash checks",
+            "separate `Standards` and `Spec` report files with verified hashes",
+            "Under `experiment` or `standard`",
+            "one isolated read-only pass to write both files without merging or averaging the two axes",
+            "continue or replace the reviewer for closure under `review-policy.md`",
+        ):
+            self.assertIn(invariant, reviewer)
+        for invariant in (
+            "ticket's resumed external single-writer coding session",
+            "Never spawn a fresh worker to reconstruct frozen findings",
+            "Writers and reviewers never overlap",
+            "Keep `HEAD` and the Git index read-only",
+            "supervisor alone inspects the full diff, accepts verification, requests snapshot capture, and emits status envelopes",
+        ):
+            self.assertIn(invariant, repair)
+
     def test_review_and_blocker_inputs_are_context_bounded(self) -> None:
         skill = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
         supervisor = (
@@ -534,6 +586,17 @@ class SkillPortabilityTest(unittest.TestCase):
                     found = normalized.find(phrase)
                     excerpt = normalized[max(0, found - 70) : found + 70]
                     self.assertEqual(-1, found, f"{document.name}: ...{excerpt}...")
+
+    def test_protocol_layer_carries_no_host_or_agent_vendor_names(self) -> None:
+        documents = [
+            SKILL_ROOT / "SKILL.md",
+            *sorted((SKILL_ROOT / "references").glob("*.md")),
+        ]
+        for document in documents:
+            content = document.read_text(encoding="utf-8").casefold()
+            for name in ("codex", "dispatch-codex-worker", "gemini.md", "antigravity", "claude"):
+                with self.subTest(document=document.name, name=name):
+                    self.assertEqual(-1, content.find(name))
 
     def test_bundled_scripts_are_callable_outside_a_repository(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

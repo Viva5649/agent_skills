@@ -62,7 +62,7 @@ By default, exclude Agent-directed files (`AGENTS.md`, `CLAUDE.md`, `SKILL.md`,
 `.cursorrules`) from the inventory of human documentation, but do read them — they often state conventions
 that tell you what documentation the project expects to exist. **Classify by reader,
 not filename:** follow references that these files incorporate as their own rules and
-exclude those documents too. This repository's `docs/agents/*` is one such example.
+exclude those documents too — for example, internal rule files referenced by `AGENTS.md`.
 Include them only when explicitly requested; then identify their Reader as the human
 maintainer of the instructions.
 

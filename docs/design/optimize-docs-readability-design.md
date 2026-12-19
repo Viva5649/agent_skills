@@ -2,7 +2,7 @@
 
 > 本文面向要修改 `optimize-docs-readability` 的维护者，解释其判据、范围、输出和设计取舍。运行时行为以 [SKILL.md](../../skills/optimize-docs-readability/SKILL.md) 和 [报告模板](../../skills/optimize-docs-readability/references/report-template.md) 为准；本文是该 Skill 的权威设计说明，不作为安装包的运行依赖。
 >
-> 全仓库文档缺口与导航盘点见 [`audit-docs-landscape` 设计](./audit-docs-landscape-design.md)。两份设计各自维护所属 Skill；共同术语沿用根 `CONTEXT.md`。
+> 全仓库文档缺口与导航盘点见 [`audit-docs-landscape` 设计](./audit-docs-landscape-design.md)。两份设计各自维护所属 Skill，并在各自第 6 节内联共同术语。
 >
 > **按需要读**：修改 `SKILL.md` 看第 7–11 节和第 14 节；了解判据依据看第 7.1、12、16 节；查验证记录看第 13 节，查决策出处看第 15 节。第 14.1 节约束设计维护者，第 14.2 节约束 Skill 的运行时行为。
 
@@ -61,22 +61,32 @@ Viewer 在 2026-09-03 明确了三个痛点及其重要等级 `#2 > #3 > #1`。�
 | `neat-freak` | 让文档、规则文件、agent memory 与代码和运行时的实际行为对齐 | 它查**语义是否与代码相符**；我们查**读者照着这篇能否走通**（见第 9.2 节判据 7） |
 | `spec-miner` | 从既有代码逆向出规格、依赖图、API 文档 | 它生产内容；`audit-docs-landscape` 只指出缺口并把它派给 `spec-miner` |
 | `ce-doc-review` | 用角色视角审查需求、计划、spec 和设计方案的正确性、完整性与可行性 | 按审查目标分工：它审要求和方案是否成立，`optimize-docs-readability` 审文字是否让 Reader 读懂。同一篇设计文档可以分别接受两种审查；可读性通过不代表方案通过 |
-| `domain-modeling` | 建立 `CONTEXT.md` 和 `docs/adr/` | 它是 `audit-docs-landscape` 对"决策理由缺失"这类 finding 的指定归属 |
+| `domain-modeling` | 建立领域词汇表和 `docs/adr/` | 它是 `audit-docs-landscape` 对"决策理由缺失"这类 finding 的指定归属 |
 | `codebase-design` | 让模块对 AI 可导航 | 目标读者不同：它优化 AI 可导航性，我们优化真人可读性。冲突时本文范围内以真人读者为准 |
 
 与 `audit-docs-landscape` 的分工见第 7.1 节；它的具体探针和导航规则见 [`audit-docs-landscape` 设计](./audit-docs-landscape-design.md)。
 
 ## 6. 领域语言
 
-本设计的术语是根 [`CONTEXT.md`](../../CONTEXT.md) 的 topic `Documentation Readability`，不新建 context 文件。
+以下术语由本设计自包含维护，Skill 输出与后续修改必须沿用术语原名，不得替换为「禁止别名」列的说法：
 
-该 topic 定义：Repository documentation、Reader、Purpose、Purpose confusion、Reader-transferred work、Intrinsic difficulty、Reader loss、Documentation gap、Orphan document、Doc landscape、Agent-directed file、两个 Skill 名，以及这两份设计的合称（Documentation Readability design）。术语定义与 `_Avoid_` 别名以 `CONTEXT.md` 为准，本文不重复。
+| 术语 | 定义 | 禁止别名（`_Avoid_`） |
+| --- | --- | --- |
+| **Repository documentation** | 面向真人读者、存放在仓库中的文档：任意层级的 `README`、`docs/` 下的 Markdown、架构说明、onboarding、runbook、ADR 与仓库根目录设计文档；不含代码注释、docstring、标识符与 Agent-directed file | Docs、code documentation |
+| **Reader** | 文档所服务的一类真人读者，按其打开文档时的处境和目标界定（如「决定是否接入本项目的人」，而不是「后端工程师」） | Persona、audience、job title |
+| **Purpose** | 文档帮助 Reader 完成的唯一任务，取自 Diátaxis：`TUTORIAL`（带着走一遍）、`HOW-TO`（完成具体任务）、`REFERENCE`（查一个事实）或 `EXPLANATION`（理解为什么） | Document type、topic、section |
+| **Purpose confusion** | 一篇文档同时承载两种及以上 Purpose，因阅读模式冲突（如 `TUTORIAL` 顺序读而 `REFERENCE` 跳读）同时拖累两类 Reader | Poor structure、disorganised document |
+| **Reader-transferred work** | 作者本可完成却转嫁给 Reader 的工作，如判断文档是否适用于自己、过滤给其他 Reader 的内容、查未解释术语或记号、辨别别名、读整段才知相关性、推断隐藏主体、暂存未定义概念、补全缺失步骤、还原量词代掉的清单或线性扫描定位章节；它是可读性审查唯一报告的缺陷 | Extraneous load、cognitive burden、bad writing |
+| **Intrinsic difficulty** | 主题本身复杂导致的阅读费力，而非文档呈现造成的问题；不构成可读性缺陷 | Reader-transferred work、poor readability |
+| **Reader loss** | 在具名位置发生的具体 Reader-transferred work（读不懂哪句、卡在哪步、需暂存哪个未定义概念或形成了什么错误预期）；无具体 Reader loss 的观察不算 finding | Unclear wording、confusing、needs improvement |
+| **Documentation gap** | 因具名代码产物而应存在、却缺失的文档，须同时指明服务的 Reader 及其卡住时机；仅凭通用清单列出的缺项不算 Documentation gap | Missing documentation、documentation coverage |
+| **Orphan document** | 仓库中存在、但没有任何被追踪 Markdown 文件链向它的 Repository documentation；不计代码注释或外部链接，因此可能过报 | Unused document、dead document |
+| **Doc landscape** | 一个仓库文档的整体全貌：现有文档、文档间链接图，以及代码结构蕴含的应存在文档集合 | Documentation coverage、docs tree |
+| **Agent-directed file** | 读者是模型而非真人的指令文件（如 `AGENTS.md`、`CLAUDE.md`、`SKILL.md`、`.cursorrules` 及被它们纳为自身规则的引用文件），不属 Repository documentation | Repository documentation、docs |
+| **`optimize-docs-readability`** | 面向具名 Repository documentation 或当前面向真人长文草稿的可读性优化与独立审阅 Skill；中文技术文档配合 `tech-doc-style-chinese` 处理句段与排版，范围不隐式扩展至全仓库 | `audit-docs-landscape`、documentation writer |
+| **`audit-docs-landscape`** | 盘点单仓库 Doc landscape、从代码证据推导 Documentation gap 并报告导航问题与 Orphan document 的 Skill；只读仓库，每条缺口均指派落地归属 | `optimize-docs-readability`、documentation generator |
 
-三点属于审查流程细节而非词汇表内容，记在这里：
-
-- 四种 Purpose 取自 Diátaxis：`TUTORIAL`（带着走一遍）、`HOW-TO`（完成一个具体任务）、`REFERENCE`（查一个事实）、`EXPLANATION`（理解为什么）。
-- Purpose confusion 之所以是问题，是因为不同 Purpose 的阅读模式相反——`TUTORIAL` 要顺序读，`REFERENCE` 要跳读——混在一篇里两类 Reader 都被拖累。
-- **Viewer**：调用这两个 Skill、并阅读其 findings 的人。它不是 `CONTEXT.md` 的术语。与 Reader 必须分清——Reader 是被审查文档的读者，Viewer 是审查输出的读者。
+- **Viewer**：调用这两个 Skill、并阅读其 findings 的人。与 Reader 必须分清：Reader 是被审查文档的读者，Viewer 是审查输出的读者。
 
 ## 7. 判定基础
 
@@ -116,10 +126,11 @@ Viewer 在 2026-09-03 明确了三个痛点及其重要等级 `#2 > #3 > #1`。�
 
 Viewer 在 2026-09-03 选择**自动推定**而不是每篇都问。`optimize-docs-readability` 先采用用户在当前任务中的明确意图及后续澄清；需要自动推定的部分按以下文档证据排序。`audit-docs-landscape` 盘点既有文档时也沿用这个文档证据顺序：
 
-1. **文档自己的声明**——标题、前言、"本文面向…"这类句子。
-2. **文档在仓库中的位置和文件名**——`README.md`、`CONTRIBUTING.md`、`docs/adr/`、`docs/agents/` 各自有约定读者。
-3. **谁链接到它、用什么措辞链接**——上游文档的引导语通常直接说明了读者处境。
-4. **代码的实际形态**——文档描述的是对外契约还是内部机制，决定了 Reader 是使用者还是维护者。
+1. **用户在当前任务中的明确意图及后续澄清**（`optimize-docs-readability` 优先采用）。
+2. **文档自己的声明**：标题、前言、「本文面向…」这类句子。
+3. **文档在仓库中的位置和文件名**：`README.md`、`CONTRIBUTING.md`、`docs/adr/` 各自有约定读者。
+4. **谁链接到它、用什么措辞链接**：上游文档的引导语通常直接说明了读者处境。
+5. **代码的实际形态**：文档描述的是对外契约还是内部机制，决定了 Reader 是使用者还是维护者。
 
 独立审阅时，推定结果必须在输出中显式列出，并标注依据的是明确请求或上面哪条文档证据。优化模式中，agent 先使用用户请求明确的 Reader/Purpose，再用目标文档中的证据补足；判定用于优化正文，不额外交付判定表。依据同一证据确定要回答的问题及所需细节层级；连续编辑时，先区分用户纠正的是可读性原则、事实或评估口径，还是本篇排版偏好。可读性原则应用于获授权文档内具有同类 Reader loss 的其他选项、汇总表、详细章节和术语表，不只搜索相同字面；事实与口径仍以证据为准，本篇偏好不提升为通用写作规则。这是当前编辑的一部分，不另启全仓库审查。
 
@@ -143,7 +154,7 @@ Viewer 在 2026-09-03 选择**自动推定**而不是每篇都问。`optimize-do
 
 | 排除项 | 理由 |
 | --- | --- |
-| Agent-directed file | 读者是模型不是真人，判据不同。`codebase-design` 明确优化的是 AI 可导航性；把真人阅读判据（叙事流畅、渐进铺垫）套上去会损害 agent 表现。仅在显式要求时纳入，且此时 Reader 判定为"维护这份指令的人"。**判定按读者，不按文件名**：文件名清单只是启发，被某个 agent 指令文件以引用方式纳为自身规则的文档同样是 Agent-directed file。本仓库的 `docs/agents/*` 就是这种情况——根 `AGENTS.md` 引用它们作为自己的规则，名字却不匹配任何常见 agent 指令文件名 |
+| Agent-directed file | 读者是模型不是真人，判据不同。`codebase-design` 明确优化的是 AI 可导航性；把真人阅读判据（叙事流畅、渐进铺垫）套上去会损害 agent 表现。仅在显式要求时纳入，且此时 Reader 判定为「维护这份指令的人」。**判定按读者，不按文件名**：文件名清单只是启发，被某个 agent 指令文件以引用方式纳为自身规则的文档同样是 Agent-directed file（例如目标仓库中由 `AGENTS.md` 引用的内部规则文档，名字并不匹配常见 agent 指令文件名） |
 | 由脚本或模板反复生成的产物 | 改动会被下次生成覆盖。发现存在 generator 时，报告"审查对象应为模板/generator"并停下。agent 正在撰写、可以直接维护的长文草稿适用第 9.1 节 |
 | 代码内文档 | 注释、docstring、标识符命名不是仓库文档。这是 `streamlit@reviewing-readability` 的范围 |
 | 外部约定格式 | LICENSE、法律声明、Changelog 规范格式、第三方模板。见第 9.4 节 |
@@ -263,9 +274,9 @@ diff 模式只审查当前仍存在且可读的文档。`optimize-docs-readabili
 
 审查者先确定原段落中有依据的要点，再组织改写建议；逐词替换仍然绕弯时，改写整个相关段落。改写保留项目术语和适合 Reader/Purpose 的作者表达习惯，不为追求自然感补入细节。细节取舍遵循判据 2，句式偏好本身不构成删除事实的理由；第 11.1 节复核信息保留情况及原问题是否消除。
 
-输出顺序：开头一张 Reader/Purpose 判定表（含依据来源），然后按文档分组的 findings，最后一节列出**未产出 finding 的判据及原因**。
+输出顺序与 `references/report-template.md` 一致，包含六节：开头是 `Readers and purposes` 判定表（含依据来源），接着依次是按文档分组的 `Findings by document`、`Evidence verification`、`Skipped documents and stopped checks`、`Criteria without findings`（**未产出 finding 的判据及原因**），最后是中文技术文档的 `Chinese style review`。
 
-最后一节不是可选的。它有两个不可替代的作用：它是第 13.2 节关卡 2 唯一的证据来源——Viewer 据此判断某条判据是执行后通过了，还是被静默跳过了；它也是发现判据本身表述过宽或过窄的唯一途径。本文第 13.1 节记录的两轮结论都来自这一节——第一轮证伪了"判据 2 应在长文档命中"的预测，第二轮暴露了判据 1、2、4 两轮零命中——只看 findings 两次都发现不了。**这一节不得作为冗余删除。**
+`Criteria without findings`（未产出 finding 的判据及原因）这一节不是可选的。它有两个不可替代的作用：它是第 13.2 节关卡 2 唯一的证据来源——Viewer 据此判断某条判据是执行后通过了，还是被静默跳过了；它也是发现判据本身表述过宽或过窄的唯一途径。本文第 13.1 节记录的两轮结论都来自这一节——第一轮证伪了"判据 2 应在长文档命中"的预测，第二轮暴露了判据 1、2、4 两轮零命中——只看 findings 两次都发现不了。**这一节不得作为冗余删除。**
 
 ### 9.4 What NOT to Change
 
@@ -286,6 +297,7 @@ diff 模式只审查当前仍存在且可读的文档。`optimize-docs-readabili
 - 对象会被脚本或模板重新生成覆盖 → 报告应改 generator，停下。
 - 对象是 Agent-directed file 且 Viewer 未显式要求 → 报告已跳过及理由。
 - 第 7.4 节触发（读者判定无证据）→ 报告该缺失，不进入内容级审查。
+- 发现的缺陷属于整个仓库从未写下的信息缺口 → 移交 `audit-docs-landscape`，不在本 Skill 中补写。
 
 ### 9.7 中文技术文档
 
@@ -385,12 +397,12 @@ Viewer 在 2026-09-03 选择先不做评测，直接使用。因此本节定义�
 
 | 对象 | 验证什么 |
 | --- | --- |
-| `CONTEXT.md`（**下一轮先跑**） | `REFERENCE` 型文档，判据 2 不应把词汇表的跳读结构误报为混乱。判据 2 两轮零命中都是被 Intrinsic difficulty 排除正常拦下的，这里是它唯一能正面命中的本仓库语料 |
-| 外部仓库的 README 或 `TUTORIAL` 型文档 | 判据 1、4 的唯一验证途径。本仓库无顶层 README，全部文档都是 `EXPLANATION` 或 `REFERENCE`，所以这两条的零命中无法区分"判据表述太窄"和"语料打不到"——在拿到这类语料之前不得据此删改判据 1、4 |
+| `REFERENCE` 型词汇表或参考手册（早期曾拟用本仓库原 `CONTEXT.md`，该文件已于 2026-12-19 移除，后续改用外部词汇表或参考文档） | `REFERENCE` 型文档，判据 2 不应把词汇表的跳读结构误报为混乱。判据 2 两轮零命中都是被 Intrinsic difficulty 排除正常拦下的，此类语料用于正面验证判据 2 |
+| 外部仓库的 README 或 `TUTORIAL` 型文档 | 判据 1、4 的唯一验证途径。2026-09-03 编写时本仓库尚无顶层 README，全部文档都是 `EXPLANATION` 或 `REFERENCE`，所以这两条的零命中无法区分"判据表述太窄"和"语料打不到"——在拿到这类语料之前不得据此删改判据 1、4 |
 | 2026-09-03 的四份设计语料：拆分前的合并设计、`write-implementation-tickets-design.md`、`execute-tickets-design.md`，以及后续随监控需求删除的 spec-monitor-design.md（当时记录为 35KB–120KB） | 长文档。**原合并设计已执行**，产出 6 条 finding，命中判据 3、5、6、7、8。判据 6（依赖顺序）独立产出了一条 finding，不是靠别的判据顺带发现的，说明这条新判据成立。**原先"判据 2 应在长文档命中"的预测被证伪**：设计文档混用 `EXPLANATION` 与 `REFERENCE` 属于 Intrinsic difficulty，排除规则先把它拦下了，正确产出是判据 8 的阅读路径。该边界已写入第 9.2 节判据 2。**第二轮已执行**（同日，修完第一轮之后再跑）：产出 7 条 finding，命中判据仍是 3、5、6、7、8，判据 1、2、4 两轮零命中。第二轮抓到的是指代不具名、记号未解释、同一所指多个叫法这类精度缺陷，与第一轮的缺定义、缺阅读路径不在同一层次，说明同一份文档多轮运行不会只是重复。**第一轮的修复本身制造了第二轮的一条 finding**：把 `Viewer` 的定义补进原合并设计第 6 节时，没有回查它首次出现在原合并设计第 2 节 |
 | 某个状态推导/投影一类内在复杂的技术小节 | 专测 Intrinsic difficulty 排除。状态推导本身有内在复杂度，正确结果是只报"缺一句指向定义位置的前置说明"，不报"这节太复杂" |
 | ADR（`EXPLANATION` 型，读者与目的明确，findings 应当很少；出现大量 finding 是误报信号） | **当时本仓库没有 ADR**——原 `docs/adr/` 四篇都是监控需求的，已随 spec-monitor 一并删除。这条语料要等本仓库产生新的 ADR，或改用外部仓库的 `docs/adr/` |
-| `docs/agents/*` | 边界样本，**已执行**。结果：暴露出排除规则原本按文件名匹配的缺陷——根 `AGENTS.md` 引用这些文件作为自身规则，读者是模型，但名字不匹配任何常见 agent 指令文件名。修正已写入第 8.2 节 |
+| 历史边界样本（当时仓库内的 `docs/agents/*`） | 边界样本，**已执行**。结果：暴露出排除规则原本按文件名匹配的缺陷，即被 `AGENTS.md` 引用的内部规则文档读者同样是模型。修正已写入第 8.2 节（该目录后已随仓库精简移除） |
 
 ### 13.2 判据是否成立的判定标准
 
@@ -403,7 +415,7 @@ Viewer 在 2026-09-03 选择先不做评测，直接使用。因此本节定义�
 
 ### 13.3 引入评测的触发条件
 
-出现以下任一情况时，按 `skill-creator` 的评测流程补 eval：
+出现以下任一情况时，按 `anthropic-skill-creator` 的评测流程补 eval：
 
 - 同一条判据在不同仓库上表现相反，无法靠读 `SKILL.md` 判断哪次是对的；
 - 修改判据措辞后无法确认是改好了还是改坏了；
@@ -420,7 +432,7 @@ Viewer 在 2026-09-03 选择先不做评测，直接使用。因此本节定义�
 | --- | --- |
 | diff 命令 | 在当时的 `bbb331a^...HEAD` 差异上运行 `review-docs-readability` 的两条命令，保留 32 个可读路径并单列 7 个删除项；`HEAD...HEAD` 的存续文件列表为空。后续修改时分别检查存续、删除和空结果 |
 | 指令与设计 | 静态核对读者取证、指令引用排除、删除路径处理和按审查目标分工；保留原有自审记录，不将可读性审查当作方案正确性验证 |
-| Skill 格式 | `review-docs-readability`（现名 `optimize-docs-readability`）通过 `skill-creator` 的 `quick_validate.py` |
+| Skill 格式 | `review-docs-readability`（现名 `optimize-docs-readability`）通过 `anthropic-skill-creator`（当时称 `skill-creator`）的 `quick_validate.py` |
 
 以上不代表完成真实仓库的 Skill 效果评测，第 13.1 节已披露的语料验证仍按原计划进行。
 
@@ -437,7 +449,7 @@ Viewer 在 2026-09-03 选择先不做评测，直接使用。因此本节定义�
 
 ### 13.6 对比文档与连续修改的验证用例
 
-以下用例来自 MLLM 推理引擎选型文档的连续反馈，用于检查既有判据的执行。表中的技术条件是给定输入，不作为持续更新的引擎能力结论；这些预期行为不代表所有场景均已逐项实测。
+以下用例提炼自端侧推理引擎选型文档的连续反馈，用于检查既有判据的执行。表中的技术条件是给定输入，不作为持续更新的引擎能力结论；这些预期行为不代表所有场景均已逐项实测。
 
 | 输入条件 | 预期审查行为 |
 | --- | --- |
@@ -494,11 +506,11 @@ Viewer 在 2026-09-03 选择先不做评测，直接使用。因此本节定义�
 | Review-only | 2026-09-03 | 出 findings 与改写建议，不改文件 |
 | 长文写作收尾 | 2026-09-29 | 长文初稿或大幅修订完成后、交付前自动优化本轮草稿；覆盖文件与会话正文。独立审阅继续只读，写作收尾默认交付修订稿 |
 | 优化既有文档与中文规范检查 | 2026-10-31 | 用户确认将安装副本的新增行为回收到仓库：优化请求直接修改具名文档，仅审阅时只读；中文技术文档调用 `tech-doc-style-chinese`，修正清单与审阅报告分别记录中文规范问题 |
-| 信息层级与图示可读性 | 2026-09-30 | 从 MLLM 架构文档的连续修改中提炼并获用户确认：用户明确意图优先，按问题选择细节和术语，核对图形语义、实际渲染及任务内的多个版本；沿用八条判据，不固化单篇排版偏好 |
-| 对比与术语说明的执行强化 | 2026-09-30 | 从 MLLM 推理引擎选型文档反馈提炼并获用户确认：比较项直接回答同一问题，限制写明使用影响，相对优劣需要差异依据，术语解释职责与适用范围，连续修改同步核对全文及目标预览；保留八条判据和证据边界，不固化本篇偏好 |
+| 信息层级与图示可读性 | 2026-09-30 | 从端侧架构文档的连续修改中提炼并获用户确认：用户明确意图优先，按问题选择细节和术语，核对图形语义、实际渲染及任务内的多个版本；沿用八条判据，不固化单篇排版偏好 |
+| 对比与术语说明的执行强化 | 2026-09-30 | 从端侧推理引擎选型文档反馈提炼并获用户确认：比较项直接回答同一问题，限制写明使用影响，相对优劣需要差异依据，术语解释职责与适用范围，连续修改同步核对全文及目标预览；保留八条判据和证据边界，不固化本篇偏好 |
 | Skill 更名 | 2026-09-29 | `review-docs-readability` 更名为 `optimize-docs-readability`，对应长文优化与独立审阅职责；历史记录保留当时名称 |
 | 命名形式 | 2026-09-03 | Skill 名用动词原形，不用 `-ing`：`review-docs-readability`、`audit-docs-landscape`。与本仓库既有 `write-implementation-tickets`、`execute-tickets` 一致 |
-| 领域语言归属 | 2026-09-03 | 不新建 context 文件，术语作为一个 topic 加入根 `CONTEXT.md`。当时与它并列的 `Requirement Progress Monitoring` topic 已随 spec-monitor 一并删除，该文件现在只有本设计这一个 topic |
+| 领域语言归属 | 2026-09-03 / 2026-12-19 | 早期作为 topic 存放在仓库根 `CONTEXT.md`；2026-12-19 移除 `CONTEXT.md`，将术语定义与禁止别名直接内联到本设计与 `audit-docs-landscape` 设计第 6 节，实现设计文档与 Skill 自闭环 |
 | 分发 | 2026-09-03 | 两个 Skill 落盘后如何分发到 agent 目录由 Viewer 自己处理，不在本设计范围内 |
 | 理论依据 | 2026-09-03 | 采纳 Reader-transferred work 作为唯一判定原理（第 7.1 节），取代原本三来源拼成的经验清单；同时新增判据 6（依赖顺序）与 Intrinsic difficulty 排除 |
 | 自审一轮 | 2026-09-03 | 用刚写好的 `review-docs-readability` 审原合并设计，6 条 finding 全部采纳修正；同时暴露三处合同缺陷并补进设计：判据 2 缺 Intrinsic difficulty 边界、判据 3 缺"与仓库别处定义冲突"这一类、第 9.3 节缺未命中判据的报告要求 |
@@ -531,4 +543,3 @@ Viewer 在 2026-09-03 选择先不做评测，直接使用。因此本节定义�
 | `humanizer` v3.1.0（Viewer 提供并确认吸收） | 第 9.2 节吸收句子作用、句段与全文检查、上下文判定，第 9.3 节吸收围绕要点改写，第 11.1 节细化信息保留与原问题回查。仍以 Reader loss 为门槛；保留必要总结与证据限制，不采用按词语或标点自动判错的规则 |
 | `streamlit/streamlit@reviewing-readability` | `optimize-docs-readability` 的代码内文档可读性判据参照来源。判据 5 只沿用了它的被动语态一条，无主句、名词化、占位主语三种机制与"候选主体 ≥ 2"边界是本文新增；判据 3 在其基础上增加自造词/通用词区分；固定读者画像的做法被本文有意否决（第 7.2 节）；判据 6 是本文新增，该来源没有 |
 | `github/awesome-copilot@documentation-writer` | `optimize-docs-readability` 接触 Diátaxis 四种 Purpose 分类的参照入口。其流程是 Clarify → Propose Structure → Generate，纯生成无审查路径，故只借判据不借流程 |
-| [`CONTEXT.md`](../../CONTEXT.md) | 本设计术语的权威定义（`Documentation Readability` topic）及禁止混用的别名 |

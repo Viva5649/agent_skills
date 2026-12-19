@@ -4,7 +4,7 @@
 
 本文档记录本机（macOS）当前的 skill 全貌，分三层：仓库自建、全局安装、项目级。全局安装的 skill 由 [`skillctl`](#六用-skillctl-管理全局-skill) 按仓库根目录的 `skills.json` 安装，来源仓库以它为准。
 
-- 自建 skill：17 个（`skills/`）
+- 自建 skill：18 个（`skills/`）
 - 全局安装：72 个（`~/.agents/skills/`，`~/.claude/skills/` 下是指向它的软链接）
 - 项目级：6 个（`personal_ai_infrastructure/.claude/skills/`）
 - 外部聚合：7 个仓库，共 200 个 skill（`third_party/`）
@@ -22,6 +22,7 @@
 | `create-system-diagram` | 创建、更新和检查 HTML/SVG 架构图、流程图与数据流图，先选图类型，再按内容启用多视角、性能、资源、配置差异与交互规则，默认交付静态 HTML | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `creator-signal-digest` | 创作者信号雷达周报。扫描中文圈/英语圈 AI 创作者账号，筛选 AI 实操与副业信号 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ❌ |
 | `deep-research-with-verification` | 带独立事实核查的深度研究。完整复用 `hv-analysis` 的研究流程，初稿后追加独立核查与修复，以 Markdown 交付 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
+| `dispatch-codex-worker` | 让主控 agent 担任架构师与验收员，通过任务契约把编码、重构、缺陷修复和只读调研派发给本地 Codex CLI，独立审查 diff 并按需返工 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ❌ |
 | `execute-tickets` | 按依赖顺序执行已准备好的实现 ticket，逐张实现、验证、评审，支持多仓库和中断后续跑 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `explain-concept` | 概念通俗讲解与可视化。输出生活化例子、记忆方法，适合时按概念结构选 mermaid / SVG / HTML 出图 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ❌ |
 | `optimize-docs-readability` | 长文可读性优化。起草或大改面向人的长文后，或要求优化已有文档时，直接修复并列出问题清单，中文文档的用词和排版交给 `tech-doc-style-chinese`；只要求审阅时只给问题和改写建议 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
@@ -35,7 +36,7 @@
 
 > `clarify-thought` 迁移自独立仓库 `Viva5649/clarify-skill`，原作者 riiiku（MIT，署名保留在 `skills/clarify-thought/LICENSE`）。
 >
-> `docs/design/` 下是 `audit-docs-landscape` 等 6 个 skill 的设计说明，解释设计思路和边界，运行时行为以各自的 SKILL.md 为准。
+> `docs/design/` 下是 `audit-docs-landscape` 等 10 个 skill 的设计说明，解释设计思路和边界，运行时行为以各自的 SKILL.md 为准。
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: write-implementation-tickets
 description: Turn a repository specification into implementation tickets that an agent can execute independently. Use when the user asks to break a spec or feature into implementation tasks, prepare tickets for development, or turn requirements into an actionable implementation plan.
-compatibility: Requires Git, Python 3.10+, ripgrep, sub-agents with fresh-context support, and local Markdown tickets in the repository tracker directories or the bundled .spec fallback.
+compatibility: Requires Git, Python 3.10+, ripgrep, fresh read-only review via sub-agents or a compatible host execution backend, and local Markdown tickets in the repository tracker directories or the bundled .spec fallback.
 ---
 
 # Write Implementation Tickets
@@ -141,6 +141,13 @@ Before slicing tickets, resolve delivery and release granularity from current
 authority and recorded user decisions. Ask only for an unresolved material
 choice, and explain the concrete deliverables in each option. Do not ask the
 user to decide ticket count or repeat an established release decision.
+
+Read `Delivery tier` (`experiment`, `standard`, `release-critical`) from the
+`spec.md` authority body. If omitted, use `standard` without asking for ordinary
+features. If the spec explicitly describes a default-OFF experiment or prototype
+with zero public API/ABI changes and no default production path merge, propose
+`Delivery tier: experiment` in the first proposal when the tier is omitted.
+Record the confirmed tier in the spec authority body before candidate hashing.
 
 ### 2. Build the implementation map
 

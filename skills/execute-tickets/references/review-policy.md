@@ -115,6 +115,34 @@ boundary tests where applicable. Diff size never lowers this lane.
 An assurance lane may escalate when new evidence appears. It may not downgrade
 after implementation starts merely to avoid review.
 
+## Delivery tier (optional)
+
+Read `Delivery tier` from the `spec.md` authority body. Use `standard` when
+omitted. Execution never downgrades a declared tier without an explicit user
+authority change. Keep the existing `execution_mode` and `assurance_lane` fields.
+
+- **`experiment`** requires `Delivery tier: experiment` plus explicit authority
+  for default-OFF switches, zero public API/ABI changes, and no default
+  production path merge. After full ticket-scoped checks and audits pass, the
+  supervisor inspects the complete immutable candidate delta directly. For an
+  eligible candidate, dispatch zero per-ticket reviewer rounds and record
+  `ticket_result` in `review_budget.py` without a per-ticket `review_round`.
+  If eligibility fails, escalate to `standard` or `high-risk` assurance before
+  acceptance. Resolve any authority violation through the existing finding rules.
+  The feature runs one cumulative integration discovery review
+  (`final_review/integration_review/integration_risk`) with separate `Standards`
+  and `Spec` reports and skips supplemental `ce-code-review` while eligible.
+- **`standard`** uses the ordinary `micro`, `standard`, and `high-risk` lanes
+  and cumulative integration policy, including eligible ticket-assurance reuse.
+  Supplemental `ce-code-review` falls back to `depth:focused` if scope-signal
+  sizing is unavailable and the installed skill accepts that option. Follow
+  `final-gate.md` when the installed skill owns depth selection.
+- **`release-critical`** requires full dual-axis per-ticket and final integration
+  review. Use `standard` or `high-risk` per-ticket assurance and run integration
+  discovery even if ticket evidence covers the feature. Supplemental
+  `ce-code-review` requires the `depth:full` fallback if scope-signal sizing is
+  unavailable.
+
 ## Finding classification and disposition
 
 Classify every finding on three independent dimensions before editing:
@@ -206,8 +234,16 @@ Once agreed checks pass, the supervisor proceeds without expanding verification
 unless relevant changes, failure evidence, or a specific unresolved risk justify
 it. Outstanding ticket checks, assurance review, and final gates still apply.
 The ticket supervisor performs every actionable ticket-review repair itself.
-Do not dispatch an implementation worker after the first assurance snapshot or
-ask a fresh worker to reconstruct the frozen finding set.
+Do not dispatch an implementation worker after the first assurance snapshot or ask a fresh worker to reconstruct the frozen finding set.
+
+**Host execution backend exception.** When the host runtime's governing
+instructions bind a single-writer external coding backend that can resume the
+ticket's existing coding session, the supervisor may delegate mechanical edits
+and check reruns to that resumed session under `review-mechanics.md` §Host
+execution backend. The supervisor retains sole ownership of finding
+classification, scope verification, full diff inspection, verification
+acceptance, snapshot transitions, and status envelopes. A fresh session may
+never reconstruct frozen findings.
 
 ## Ticket review convergence
 
@@ -312,20 +348,21 @@ If a required report or hash is unavailable, review the full relevant delta.
 
 The final level has at most three cumulative feature-review rounds:
 
-1. One integration discovery slot. First apply the ticket-assurance coverage
-   decision in `final-gate.md`. Verified single-ticket coverage may replace this
-   dispatch, while retaining CE and final gates; the reuse decision anchors the
-   same repair budget. Otherwise reviewers receive the full staged feature
-   patch, accepted ticket reports and exact hashes, ordering/ownership authority,
-   available prerequisite/witness results and pending feature final gates. Run
+1. One integration discovery slot. First apply the `Delivery tier` and
+   ticket-assurance coverage decision in `final-gate.md`. Where the tier allows
+   it, verified single-ticket coverage may replace this dispatch. CE and final
+   gates still apply, and the reuse decision anchors the same repair budget.
+   Otherwise reviewers receive the full staged feature patch, accepted ticket
+   assurance evidence and exact hashes, ordering/ownership authority, available
+   prerequisite/witness results and pending feature final gates. Run
    this review and available CE before the remaining full matrix; deferred runtime
    proof stays unproved acceptance, not by itself a code-review defect.
    They inspect cross-ticket integration
    exhaustively while treating previously accepted byte-identical ticket-local
    logic as established evidence. They may still report a new P0/P1 anywhere in
    the full patch when necessary to establish an integration or lifecycle
-   boundary. After both reports, run available `ce-code-review` once under
-   `final-gate.md` and freeze the combined finding set. Its authority-backed
+   boundary. After both reports, apply the `ce-code-review` tier rules in
+   `final-gate.md` and freeze the combined finding set. CE's authority-backed
    blockers make discovery fail even when both integration axes pass; repair
    and closure cover CE IDs within the same final budget. Per-ticket assurance
    and later closure rounds do not invoke CE.
