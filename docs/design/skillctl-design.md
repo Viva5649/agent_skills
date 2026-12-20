@@ -285,7 +285,7 @@ README 里的名单、计数和标记列由校验脚本 `scripts/check-readme-sy
 - **触发时机。** 设置了 `SKILLCTL_UPDATE_README=1` 的机器，在 add、remove 和有改动的 merge 结束后，校验有漂移时自动执行；update 升级了仓库、其中在用的 skill 的 SKILL.md `description` 在新旧提交之间有变化时，也会自动执行。update 不会让校验报出漂移，因为安装名和来源都不变，README 也不记录版本；它可能让用途那一列过时，而校验脚本不比对用途，所以单独比较描述。任何机器都可以手动运行 `skillctl update-readme`，它只处理校验报出的漂移。
 - **只在主力机自动执行。** README 只在主力机维护。副机改了 README 推不出去，主力机之后推送了对 README 的修改，副机的工作 clone 还会因为这份本地改动无法快进。所以开关只在主力机的 shell 配置里设置，副机只提醒。
 - **输入。** 消息由 skillctl 拼好：校验脚本列出的漂移，加上 README 里缺失的 skill 的 description，从 `skills/<名字>` 或 `~/.agents/skills/<名字>` 的 SKILL.md 读取；update 触发时，再加上描述有变化的 skill 及其新旧描述，从仓库副本的新旧提交里读取。提示词要求模型只在能力或适用场景有实质变化时改写用途，措辞调整不改。agent 不能读仓库外的目录，所以描述要由 skillctl 先读出来。
-- **调用。** 运行 `opencode run --dir <工作 clone> --agent sync-readme <消息>`，stdin 接 `/dev/null`。opencode 按环境变量 `PWD` 定位项目，不看进程的工作目录，不传 `--dir` 的话，在别的目录运行 skillctl 时它找不到这个 agent。stdin 不是终端时，`opencode run` 会一直读到 EOF，再把读到的内容拼进消息，不关掉 stdin 就会卡住。5 分钟超时，超时后结束整个进程组。输出写进 `~/.local/share/agent-skills/update-readme.log`。
+- **调用。** 在工作 clone 下运行 `opencode run --agent sync-readme <消息>`，stdin 接 `/dev/null`。opencode 按进程的工作目录定位项目，旧版本按环境变量 `PWD`，所以两者都设成工作 clone，否则在别的目录运行 skillctl 时它找不到这个 agent。stdin 不是终端时，`opencode run` 会一直读到 EOF，再把读到的内容拼进消息，不关掉 stdin 就会卡住。5 分钟超时，超时后结束整个进程组。输出写进 `~/.local/share/agent-skills/update-readme.log`。
 - **权限。** `.opencode/agents/sync-readme.md` 只放行读取仓库、编辑 `README.md` 和运行校验脚本，其余一律拒绝，包括读仓库外的目录和执行 git。skillctl 在运行前后各记一次工作 clone 里有改动的文件和内容哈希，`README.md` 以外有变化就发出警告。
 - **结果。** skillctl 自己重跑校验：通过就提示用 `git diff README.md` 审阅，没通过就列出剩下的漂移。不提交；自动执行时不影响命令的退出码。
 - **没有 opencode 时。** 开关打开了，但 PATH 里和 `~/.opencode/bin/opencode` 都找不到 opencode，或者缺少 agent 定义，就只打印漂移。

@@ -710,9 +710,8 @@ FAKE_OPENCODE = """#!/usr/bin/env python3
 import os, re, sys
 from pathlib import Path
 msg = sys.argv[-1]
-args = sys.argv[1:-1]
 Path(__file__).with_name("opencode-call.txt").write_text(
-    msg + "\\n--dir " + args[args.index("--dir") + 1] + "\\n--pwd " + os.environ["PWD"]
+    msg + "\\n--cwd " + os.getcwd() + "\\n--pwd " + os.environ["PWD"]
     + "\\n--stdin--\\n" + sys.stdin.read())
 with open("README.md", "a") as f:
     for name in re.findall(r"missing from README: ([a-z0-9-]+)", msg):
@@ -745,7 +744,7 @@ class ReadmeTest(Base):
         self.assertTrue(call.endswith("--stdin--\n"), call)
         # skillctl 在 HOME 下运行，opencode 仍要以工作 clone 为项目目录
         work = self.m.work.resolve()
-        self.assertIn(f"--dir {work}\n--pwd {work}\n", call)
+        self.assertIn(f"--cwd {work}\n--pwd {work}\n", call)
         out = self.ok(self.m, "update-readme", opencode=str(self.fake))
         self.assertIn("README is in sync", out)
 
