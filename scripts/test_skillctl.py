@@ -293,6 +293,14 @@ class InstallTest(Base):
         self.ok(self.m, "remove", "alpha")
         self.assertFalse((gemini / "alpha").is_symlink())
 
+    def test_sync_runs_rules_hook(self):
+        out = self.ok(self.m, "sync")
+        self.assertNotIn("global rule files", out)
+        shutil.copy(str(HERE / "sync-rules.py"), str(self.m.work / "scripts" / "sync-rules.py"))
+        out = self.ok(self.m, "sync")
+        self.assertIn("global rule files are not set up", out)
+        self.assertIn("install --skip", out)
+
     def test_bin_link_not_overwritten(self):
         link = self.m.home / ".local" / "bin" / "skillctl"
         link.parent.mkdir(parents=True)

@@ -8,6 +8,7 @@
 - 全局安装：73 个（`~/.agents/skills/`，`~/.claude/skills/` 和 `~/.gemini/config/skills/` 下是指向它的软链接）
 - 项目级：6 个（`personal_ai_infrastructure/.claude/skills/`）
 - 外部聚合：7 个仓库，共 200 个 skill（`third_party/`）
+- 规则文件：3 份（`rules/`），跨机器共用，见「七」
 
 ---
 
@@ -435,6 +436,41 @@ skillctl add garrytan/gstack --skill office-hours,plan-ceo-review,plan-eng-revie
 - 链接安装的入口直接指向仓库副本，没有标记文件。仓库副本里已跟踪的文件被改过时，sync 和 update 都不切换版本，只报告，要升级得先还原这些改动。
 - `office-hours` 会用到 `browse/dist/browse` 二进制（需 `bun run build`），未编译时代码内有存在性判断和 fallback，只影响网页浏览部分。
 - 不要在仓库副本里执行官方 `./setup`，它会一次装上全部 61 个 skill。
+
+## 七、规则文件（`rules/`）
+
+`rules/` 存放几台机器共用的 3 份规则文件，agent_skills 只作中转：用全局规则的机器把它们软链接到各 Agent 的全局目录，personal_ai_infrastructure 用 `scripts/sync-rules.py` 复制进项目。
+
+| 文件 | 内容 | 用全局规则的机器 | personal_ai_infrastructure |
+|---|---|---|---|
+| `AGENTS.md` | 全局 `AGENTS.md` | `~/.agents/`、`~/.codex/`、`~/.gemini/config/`、`~/.qoder/` 下的 `AGENTS.md` | 根 `AGENTS.md` 里的共享块 |
+| `coding-rules.md` | Coding Rules | 同上 4 个目录下的 `coding-rules.md` | `系统规则/强制规则/强制规则_编程指导思想.md`，多一行一级标题 |
+| `GEMINI.md` | Antigravity 规则，含「派发给执行者」 | `~/.gemini/config/GEMINI.md` | 根 `GEMINI.md`；`.claude/rules/dispatch-workers.md` 由它的「派发给执行者」一节生成 |
+
+两边的 `AGENTS.md` 都用 `<!-- shared:名称 -->` 和 `<!-- /shared -->` 标出要同步的段落，只同步块里的内容。整节共享时，标题放在块里，例如「沟通」「Ask Questions in Plain Text」；只共享一部分时，标题放在块外，例如「执行与完成标准」。块外的内容只属于一边，例如 `rules/AGENTS.md` 里另一台机器专属的 macOS 约束和 Coding Rules 链接，以及项目 `AGENTS.md` 里的项目规则。
+
+### 用 sync-rules 同步
+
+命令都以 `python3 <工作 clone>/scripts/sync-rules.py` 开头：
+
+| 命令 | 用途 |
+|---|---|
+| `set-project <路径>` | 登记本机项目路径，记在 `~/.local/share/agent-skills/rules-project`。每台有项目的机器运行一次 |
+| `to-project` | `rules/` → 项目，并重新生成 `dispatch-workers.md` |
+| `to-repo` | 项目 → `rules/`，并重新生成 `dispatch-workers.md` |
+| `check` | 只读比对，列出不一致的共享块和文件，附上差异 |
+| `install` | 在用全局规则的机器上建 9 个软链接，指向工作 clone 的 `rules/` |
+| `install --skip` | 记下本机不用全局规则 |
+
+- `to-project` 和 `to-repo` 遇到有未提交改动的写入目标时，什么都不写；确认要覆盖时加 `--force`。
+- `install` 遇到已有文件：内容相同就换成软链接，内容不同只报告。
+- `skillctl sync` 结束时自动运行 `sync-rules.py after-sync`：登记过项目的机器比对两边，有不一致就提示；装过软链接的机器补上缺失的软链接；两样都没有、也没运行过 `install --skip` 的机器，打印 `install` 提示。
+
+日常流程：
+
+- 在项目里改了共享块、`GEMINI.md` 或编程指导思想：运行 `to-repo`，再在 agent_skills 提交推送。
+- 在 `rules/` 里改了，或另一台机器推送后本机 `skillctl sync` 拉到了新内容：运行 `to-project`。
+- 在另一台机器上改 `~/.agents/AGENTS.md` 等软链接，改的就是那台的工作 clone，在那里提交推送。
 
 ---
 

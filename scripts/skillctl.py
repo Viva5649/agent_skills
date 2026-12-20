@@ -70,6 +70,7 @@ BIN_LINK = HOME / ".local" / "bin" / "skillctl"
 EMPTY_GIT = DATA / "empty.git"
 README_AGENT = "sync-readme"
 README_AGENT_FILE = WORK / ".opencode" / "agents" / f"{README_AGENT}.md"
+SYNC_RULES = WORK / "scripts" / "sync-rules.py"
 OPENCODE_TIMEOUT = 300
 
 GIT_BASE = os.environ.get("SKILLCTL_GIT_BASE", "https://github.com/")
@@ -1043,12 +1044,29 @@ def ensure_bin_link():
         warn(f"Note: {BIN_LINK.parent} is not on PATH; add it to run skillctl by name")
 
 
+def run_rules_hook():
+    """sync 结束时让 sync-rules 按本机记录比对项目、补全局规则软链接或给出提示；出错只提醒，不影响 sync。"""
+    if not SYNC_RULES.is_file():
+        return
+    try:
+        r = subprocess.run([sys.executable, str(SYNC_RULES), "after-sync"], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        warn(f"Note: rules check did not run ({e})")
+        return
+    if r.stdout.strip():
+        say(r.stdout.rstrip())
+    if r.returncode != 0:
+        warn(f"Note: rules check exited with code {r.returncode}")
+
+
 def cmd_sync(args=None):
     pull_work()
     manifest = load_manifest()
     report = Report()
     reconcile(manifest, report)
     print_unmanaged()
+    run_rules_hook()
     if report.problems:
         say(f"sync finished with {report.problems} problem(s) to resolve")
     return 1 if report.problems else 0
