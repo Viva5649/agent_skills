@@ -319,7 +319,7 @@ if ($wsInGit.Code -eq 0) {
                 Get-Content -LiteralPath $excludePath -Encoding UTF8 -ErrorAction SilentlyContinue
             } else { @() }
             if ($existing -notcontains ".scratch/") {
-                Add-Content -LiteralPath $excludePath -Value "`n# Antigravity dispatch-codex-worker scratch artifacts`n.scratch/" -Encoding UTF8
+                Add-Content -LiteralPath $excludePath -Value "`n# dispatch-codex-worker scratch artifacts`n.scratch/" -Encoding UTF8
             }
         }
     }
@@ -389,7 +389,7 @@ function Resolve-DispatchPolicy {
                 $resetLocal = [DateTimeOffset]::FromUnixTimeSeconds([long][Math]::Floor($resetsAt)).ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                 $leftH = ($resetsAt - $nowEpoch) / 3600.0
                 $leftStr = if ($leftH -ge 24.0) { ("{0:F1}d" -f ($leftH / 24.0)) } else { ("{0:F1}h" -f $leftH) }
-                Fail-Launcher ("Quota hard stop: {0} remaining quota is {1:F1}% (<= {2:F0}% floor; used={3:F1}%, resets at {4} local, in {5}). Dispatch blocked; Antigravity should take over directly." -f $winName, $rem, $QUOTA_HARD_STOP_REM, $used, $resetLocal, $leftStr) 3
+                Fail-Launcher ("Quota hard stop: {0} remaining quota is {1:F1}% (<= {2:F0}% floor; used={3:F1}%, resets at {4} local, in {5}). Dispatch blocked; the orchestrator agent should take over directly." -f $winName, $rem, $QUOTA_HARD_STOP_REM, $used, $resetLocal, $leftStr) 3
             }
         }
     }

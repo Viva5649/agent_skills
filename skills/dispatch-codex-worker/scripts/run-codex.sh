@@ -358,7 +358,7 @@ if git -C "$WORKSPACE_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; the
       fi
       mkdir -p "$(dirname "$EXCLUDE_PATH")"
       if [[ ! -f "$EXCLUDE_PATH" ]] || ! grep -qxF ".scratch/" "$EXCLUDE_PATH"; then
-        printf "\n# Antigravity dispatch-codex-worker scratch artifacts\n.scratch/\n" >> "$EXCLUDE_PATH"
+        printf "\n# dispatch-codex-worker scratch artifacts\n.scratch/\n" >> "$EXCLUDE_PATH"
       fi
     fi
   fi
@@ -460,7 +460,7 @@ if latest_rl is not None:
             sys.stderr.write(
                 f"[CODEX-WORKER] Quota hard stop: {win_name} remaining quota is {rem:.1f}% "
                 f"(<= {HARD_STOP_REM:.0f}% floor; used={used:.1f}%, resets at {reset_local} local, in {left_str}). "
-                f"Dispatch blocked; Antigravity should take over directly.\n"
+                f"Dispatch blocked; the orchestrator agent should take over directly.\n"
             )
             sys.exit(3)
 

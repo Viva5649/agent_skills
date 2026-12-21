@@ -1,26 +1,29 @@
 # dispatch-codex-worker 设计
 
-本 Skill 用于让主 agent 担任架构师与代码审查员，通过标准化任务契约驱动本地 OpenAI Codex CLI（`codex exec`）在受控范围内完成编码、缺陷修复或只读调研，并执行独立闭环验收。本文面向本仓库维护者，说明设计依据、边界契约、产物治理、额度硬下限、默认模型与速度档位策略及验证要求；运行时操作协议见 [SKILL.md](../../skills/dispatch-codex-worker/SKILL.md)。
+本 Skill 用于让主控 agent 担任架构师与代码审查员，通过标准化任务契约驱动本地 OpenAI Codex CLI（`codex exec`）在受控范围内完成编码、缺陷修复或只读调研，并执行独立闭环验收。本文面向本仓库维护者，说明设计依据、边界契约、产物治理、额度硬下限、默认模型、默认标准档位策略与验证要求；运行时操作协议见 [SKILL.md](../../skills/dispatch-codex-worker/SKILL.md)。
 
 ## 概述与定位
 
-- **解决的问题**：直接由主 agent 手工编写大段代码会消耗过多上下文且缺乏角色隔离，而直接裸调 `codex exec` 又容易出现任务范围模糊、过程产物散落污染仓库、子仓库误建临时目录及高耗能档位过度烧额度等问题。
+- **解决的问题**：直接由主控 agent 手工编写大段代码会消耗过多上下文且缺乏角色隔离，而直接裸调 `codex exec` 又容易出现任务范围模糊、过程产物散落污染仓库、子仓库误建临时目录及高耗能档位过度烧额度等问题。
 - **适用边界**：用于方案已明确后的中大型实现、跨文件重构、缺陷根因修复、成套测试闭环以及只读代码审计；不用于绕过人工确认的自动提交，也不在未明确指定项目耦合时绑定特定业务仓库布局。
+- **宿主无关**：Skill 以「主控 agent」指代发起派发并负责验收的角色，可在 Antigravity、Claude Code 等支持 Agent Skills 与 shell 命令的宿主中运行。异步执行、沙盒放行这类依赖宿主工具参数的操作，在 `SKILL.md` 中并列写出各宿主的对应参数，其余正文不出现宿主名称。
 
 ## 角色分工与五阶段闭环
 
 ### 职责硬边界
 
-- **主 agent（Architect & Reviewer）**：负责先期代码调研、架构与接口定型、撰写任务契约、执行独立 `git status` 与逐行 `git diff` 审查、自行运行测试验收、决定放行或返工，以及严格守护 Git 历史审批线。除任务契约目录外，不直接改动业务源码或测试代码；唯一例外是启动脚本因剩余额度 `<= 2%` 返回退出码 `3` 时，主 agent 直接接手完成当前任务。
+- **主控 agent（Architect & Reviewer）**：负责先期代码调研、架构与接口定型、撰写任务契约、执行独立 `git status` 与逐行 `git diff` 审查、自行运行测试验收、决定放行或返工，以及严格守护 Git 历史审批线。从派发起到第 5 阶段结案（验收放行，或 2 轮返工后仍未达标而停机）为止，主控 agent 除任务契约目录外不直接改动该任务范围内的业务源码或测试代码，审查发现的问题通过返工交回 Codex，结案后再修改这些文件按宿主规则处理；唯一例外是启动脚本因剩余额度 `<= 2%` 返回退出码 `3` 时，主控 agent 直接接手完成当前任务。
+- **范围外改动**：Codex 改动了 `task.md` 范围之外的文件时，同样写入返工说明由 Codex 撤回。主控 agent 不自行还原，避免覆盖用户在派发前已有的未提交改动。
+- **派发决策**：是否派发由宿主规则决定，例如项目规则允许主控 agent 直接完成小范围局部修改。本 Skill 只约束已决定派发的任务，主控 agent 按宿主规则直接完成的任务不启用本 Skill，也不受上述硬边界限制。
 - **Codex CLI（Worker）**：仅依赖派发时提供的任务契约与工作目录上下文执行任务，在限定文件边界内修改代码、运行自测并将非编译证据落入专属产物目录。严禁擅自执行 `git commit`、`git push`、`git reset --hard` 或 `git checkout --`。
 
 ### 五阶段执行流转
 
-1. **DEFINE（调研与定型）**：主 agent 先读取相关源码与测试，把数据结构、签名、边界条件与自测命令提前定清，消除猜测空间。
+1. **DEFINE（调研与定型）**：主控 agent 先读取相关源码与测试，把数据结构、签名、边界条件与自测命令提前定清，消除猜测空间。
 2. **COMPOSE（编写契约）**：按任务类型选用 `implementation-task.md`、`bugfix-task.md` 或 `research-task.md` 模板，填写后写入 `<workspace-root>/.scratch/<feature-slug>/codex/<task-id>/task.md`（无归属专题使用 `_adhoc`）。
-3. **SPAWN（受控派发）**：调用跨平台启动脚本 `run-codex.sh`（macOS / Linux）或 `run-codex.ps1`（Windows PowerShell）。脚本完成顶层工作区上溯、入口路径守卫、Git 忽略注册、2% 额度硬下限检查、默认模型与速度档位解析及环境变量注入后，以 UTF-8 无 BOM 标准输入将契约管道喂给 `codex exec`，并通过 `--output-last-message` 捕获总结到 `summary.md`。脚本支持 `--spec-file`（别名 `--task-file`，显式传入符合 `.scratch/<feature>/codex/<task-id>/...` 布局的文件时可反推 `FEATURE`、`TASK_ID` 与 `BUILD_DIR`）、`--sandbox`（默认 `danger-full-access`）、`--reasoning-effort`（默认 `xhigh`，可选 `minimal|low|medium|high|xhigh|max|ultra`）和可重复的 `--image`。
-4. **REVIEW（独立验收）**：主 agent 绝不轻信总结文本，必须独立核对 `summary.md` 与 `artifacts/`（确认无 `/tmp/` 悬空证据链接）、检查顶层仓库与子仓库的 `git status` 与完整 `git diff`，并自行复核关键验证。
-5. **VERDICT（放行或返工）**：验收不通过时，将精确文件路径、行号与偏差写入 `rework-<N>.md`，通过 `--resume-last --rework <N>` 续接原 Codex 会话返工。自动返工上限为 `2` 轮；超过 `2` 轮仍未达标则立即停机并向用户汇报明确阻塞点。
+3. **SPAWN（受控派发）**：调用跨平台启动脚本 `run-codex.sh`（macOS / Linux）或 `run-codex.ps1`（Windows PowerShell）。脚本完成顶层工作区上溯、入口路径守卫、Git 忽略注册、2% 额度硬下限检查、默认模型解析、速度档位解析与环境变量注入后，以 UTF-8 无 BOM 标准输入将契约管道喂给 `codex exec`，并通过 `--output-last-message` 捕获总结到 `summary.md`。脚本支持 `--spec-file`（别名 `--task-file`，显式传入符合 `.scratch/<feature>/codex/<task-id>/...` 布局的文件时可反推 `FEATURE`、`TASK_ID` 与 `BUILD_DIR`）、`--sandbox`（默认 `danger-full-access`）、`--reasoning-effort`（默认 `xhigh`，可选 `minimal|low|medium|high|xhigh|max|ultra`）和可重复的 `--image`。
+4. **REVIEW（独立验收）**：主控 agent 绝不轻信总结文本，必须独立核对 `summary.md` 与 `artifacts/`（确认无 `/tmp/` 悬空证据链接）、检查顶层仓库与子仓库的 `git status` 与完整 `git diff`，并自行复核关键验证。
+5. **VERDICT（放行或返工）**：验收不通过时，将精确文件路径、行号与偏差写入 `rework-<N>.md`，通过 `--resume-last --rework <N>` 续接原 Codex 会话返工。自动返工上限为 `2` 轮；超过 `2` 轮仍未达标则立即停机，向用户汇报明确阻塞点，并给出三个选项：同意主控 agent 接手剩余修复、追加一轮返工、放弃任务。用户选择前，主控 agent 不自行接手，也不继续派发返工。
 
 ## 产物治理与冷热分界
 
@@ -67,11 +70,11 @@
 
 1. **双窗口任一触线即硬拦截**：对 `primary` 与 `secondary`（如非空）分别检查，只要 `now < resets_at` 且剩余额度 `<= 2%`（常量 `QUOTA_HARD_STOP_REM = 2`），脚本立即向标准错误流输出当前剩余百分比与本地重置时间，并以退出码 `3` 终止，**不提供任何绕过开关**。
 2. **重置前不因快照过期放水**：只要当前时间未越过 `resets_at`，额度不会自行回升，因此超过 `6` 小时的旧快照若已 `<= 2%` 依然保持拦截；一旦 `now >= resets_at`，拦截自动解除。
-3. **自动接管**：主 agent 收到退出码 `3` 后不打断流程，直接接手完成当前任务，并在最终回复中说明因 Codex 额度已触及 2% 下限已自动接手及预计重置时间。
+3. **自动接管**：主控 agent 收到退出码 `3` 后不打断流程，直接接手完成当前任务，并在最终回复中说明因 Codex 额度已触及 2% 下限已自动接手及预计重置时间。
 
 ### 默认模型策略（`gpt-6.2-sol` + `xhigh`）
 
-通过 `2%` 硬下限检查后，启动脚本默认统一传入 `--model gpt-6.2-sol`（常量 `DEFAULT_MODEL="gpt-6.2-sol"`）与 `model_reasoning_effort="xhigh"`，不再按周额度自动切换其他模型。兼容旧参数 `--model auto`，同样映射到 `gpt-6.2-sol`。仅在用户显式传入 `--model <slug>` 时覆盖默认模型（日志标 `override=user`）。
+通过 `2%` 硬下限检查后，启动脚本默认统一传入 `--model gpt-6.2-sol`（常量 `DEFAULT_MODEL="gpt-6.2-sol"`）与 `model_reasoning_effort="xhigh"`，不按周额度切换其他模型。兼容旧参数 `--model auto`，同样映射到 `gpt-6.2-sol`。仅在用户显式传入 `--model <slug>` 时覆盖默认模型（日志标 `override=user`）。
 
 ### 默认标准档位策略
 
@@ -83,10 +86,10 @@
 
 | 包内文件 | 职责 |
 | --- | --- |
-| `SKILL.md` | 角色边界、工作区上溯、冷热布局、额度与默认模型及标准档摘要与五阶段编排协议 |
+| `SKILL.md` | 角色边界、工作区上溯、冷热布局、额度与默认模型及默认标准档摘要与五阶段编排协议 |
 | `README.md` | 中英文入口说明、参数契约与目录结构概览 |
-| `scripts/run-codex.sh` | macOS / Linux Bash 启动器：路径组装与守卫、superproject 上溯、`info/exclude` 注册、额度拦截与默认模型/标准档位及 `/tmp/` 巡检 |
-| `scripts/run-codex.ps1` | Windows PowerShell 对等启动器，保持全部参数、守卫、额度拦截与默认模型/标准档位逻辑一致 |
+| `scripts/run-codex.sh` | macOS / Linux Bash 启动器：路径组装与守卫、superproject 上溯、`info/exclude` 注册、额度拦截与默认模型、默认标准档位与 `/tmp/` 巡检 |
+| `scripts/run-codex.ps1` | Windows PowerShell 对等启动器，保持全部参数、守卫、额度拦截与默认模型及默认标准档位逻辑一致 |
 | `resources/implementation-task.md` | 新功能与重构任务契约模板（含 `CODEX_ARTIFACTS_DIR` 与 `CODEX_BUILD_DIR` 约束） |
 | `resources/bugfix-task.md` | 缺陷排查与最小修复任务契约模板 |
 | `resources/research-task.md` | `--sandbox read-only` 只读调研与审计任务契约模板 |
@@ -97,7 +100,7 @@
 
 每次修改 `dispatch-codex-worker` 后，按变更范围执行对应检查：
 
-1. **可移植性与泄露核查**：扫描 `skills/dispatch-codex-worker/` 与本文档，确认不存在真实业务项目名称、私有主机绝对路径（如个人主目录硬编码路径）、真机序列号或内部接口，且各相对资源路径有效。
+1. **可移植性与泄露核查**：扫描 `skills/dispatch-codex-worker/` 与本文档，确认不存在真实业务项目名称、私有主机绝对路径（如个人主目录硬编码路径）、真机序列号或内部接口，且各相对资源路径有效；确认 `SKILL.md`、`README.md` 与启动脚本提示语以「主控 agent」指代发起派发并负责验收的角色，宿主名称只出现在并列的宿主参数示例和兼容宿主列表中。
 2. **脚本语法与路径守卫**：在 macOS / Linux 运行 `bash -n scripts/run-codex.sh`；在测试环境验证子仓库 `--work-dir` 自动上溯至顶层工作区、入口守卫拦截 `/tmp/` 与 `.codex-tasks/` 及子模块 `.scratch/`、`--allow-external-paths` 放行、缺失 `.git/info/` 时的排除注册与后置 `/tmp/` 告警。
-3. **额度硬下限、默认模型与速度档位验证**：使用测试控制变量（`CODEX_SESSIONS_DIR`、`CODEX_NOW_EPOCH`、`CODEX_DRY_RUN`），验证 `primary` 或 `secondary` 在重置前剩余 `<= 2%` 时无论 `--model` 或 `--speed-tier` 为何值、也无论快照是否超过 `6` 小时均以退出码 `3` 硬拦截，且越过 `resets_at` 后自动放行；验证默认派发及 `--model auto` 在不同周额度余量与无日志场景下均统一输出 `--model gpt-6.2-sol` 与 `model_reasoning_effort="xhigh"`，显式 `--model <slug>` 正常覆盖并打印 `override=user`；验证默认派发及 `--speed-tier auto` 均输出 `service_tier="default"`，仅显式指定 `fast|ultrafast` 时打印 `override=user`。
+3. **额度硬下限、模型选择与速度档位验证**：使用测试控制变量（`CODEX_SESSIONS_DIR`、`CODEX_NOW_EPOCH`、`CODEX_DRY_RUN`），验证 `primary` 或 `secondary` 在重置前剩余 `<= 2%` 时无论 `--model` 或 `--speed-tier` 为何值、也无论快照是否超过 `6` 小时均以退出码 `3` 硬拦截，且越过 `resets_at` 后自动放行；验证默认派发及 `--model auto` 在不同周额度余量与无日志场景下均输出 `--model gpt-6.2-sol` 与 `model_reasoning_effort="xhigh"`，显式 `--model <slug>` 正常覆盖并打印 `override=user`；验证默认派发及 `--speed-tier auto` 均输出 `service_tier="default"`，仅显式指定 `fast|ultrafast` 时打印 `override=user`。
 4. **真实短探针与跨平台说明**：在有可用凭据的宿主环境可执行一次 `--sandbox read-only --reasoning-effort low` 短探针确认 `-c service_tier="..."` 正常生效；在缺少 `pwsh` 的非 Windows 环境无法运行 `run-codex.ps1` 时，需明确标注 PowerShell 脚本未执行。

@@ -9,9 +9,11 @@ description: >-
 
 When this skill is active, operate strictly in an **Architect + Worker + Reviewer** split:
 
-- **Your Role (Antigravity — Gemini / Opus)**: Chief Architect, Task Writer, and Strict Quality Gatekeeper.
+- **Your Role (orchestrator agent, in any host such as Antigravity or Claude Code)**: Chief Architect, Task Writer, and Strict Quality Gatekeeper.
 - **Codex CLI's Role (`codex exec`)**: Sandboxed Implementation / Research Worker executing inside the workspace.
-- **Hard Boundary**: Do **NOT** directly modify project business source files with `edit_file` or `write_file`. You only author task specification files inside `<workspace-root>/.scratch/<feature-slug>/codex/<task-id>/` (default feature: `_adhoc`, and initialize Git if the user asks). All production/test code changes must be performed by Codex CLI and verified by you — **with one exception**: if the launcher blocks dispatch with exit code `3` because remaining Codex quota is `<= 2%`, take over and complete the task directly without interrupting the user.
+- **Dispatch Decision**: This skill governs tasks you have decided to delegate. Whether a task is delegated is decided by the host's routing rules (for example, project rules that let the orchestrator agent make small local edits directly); a task you handle directly under those rules does not activate this skill.
+- **Hard Boundary**: From dispatch until the Stage 5 verdict closes the task (review passes, or you halt after 2 rework rounds), do **NOT** modify the business source or test files in its scope with your own file-editing tools. After the task closes, later edits to those files follow the host's routing rules again. You only author task specification files inside `<workspace-root>/.scratch/<feature-slug>/codex/<task-id>/` (default feature: `_adhoc`, and initialize Git if the user asks). All production/test code changes for the dispatched task must be performed by Codex CLI and verified by you; review findings go back to Codex through Stage 5 rework — **with one exception**: if the launcher blocks dispatch with exit code `3` because remaining Codex quota is `<= 2%`, take over and complete the task directly without interrupting the user.
+- **Out-of-Scope Edits**: If Codex changed files outside the `task.md` scope, send the revert back to Codex through Stage 5 rework instead of reverting them yourself; your own revert can overwrite the user's pre-existing uncommitted changes recorded in the pre-flight `git status`.
 
 ---
 
@@ -56,7 +58,7 @@ All Codex task records live in `<workspace-root>/.scratch/<feature-slug>/codex/<
 
 By default, launchers run with `--model gpt-6.2-sol` (`-Model gpt-6.2-sol`), `--reasoning-effort xhigh`, and `--speed-tier default` (`-SpeedTier default`), and do **not** auto-enable `fast` or `ultrafast`:
 
-1. **Hard Quota Floor (`<= 2%`, No Bypass)**: Before launching Codex — regardless of `--model` or `--speed-tier` (even with explicit user overrides) — launchers check the newest `rate_limits` snapshot in `~/.codex/sessions/**/rollout-*.jsonl`. If either `primary` or `secondary` has `now < resets_at` and remaining quota `<= 2%`, dispatch is **hard-blocked with exit code `3`** (even if the snapshot is older than `6h`, since quota cannot recover before `resets_at`; the block lifts automatically once `now >= resets_at`). When exit code `3` occurs, Antigravity automatically takes over and completes the task directly, noting the quota floor and reset time in the final reply.
+1. **Hard Quota Floor (`<= 2%`, No Bypass)**: Before launching Codex — regardless of `--model` or `--speed-tier` (even with explicit user overrides) — launchers check the newest `rate_limits` snapshot in `~/.codex/sessions/**/rollout-*.jsonl`. If either `primary` or `secondary` has `now < resets_at` and remaining quota `<= 2%`, dispatch is **hard-blocked with exit code `3`** (even if the snapshot is older than `6h`, since quota cannot recover before `resets_at`; the block lifts automatically once `now >= resets_at`). When exit code `3` occurs, you (the orchestrator agent) automatically take over and completes the task directly, noting the quota floor and reset time in the final reply.
 2. **Default Model (`gpt-6.2-sol`, `xhigh` effort)**: Launchers default to `gpt-6.2-sol` with `xhigh` reasoning effort (passing `--model auto` also resolves to `gpt-6.2-sol` for backward compatibility). Explicit `--model <slug>` or `--reasoning-effort <level>` overrides when requested by the user (`override=user`).
 3. **Default Speed Tier (`default`)**: Launchers default to `service_tier="default"` (passing `--speed-tier auto` also resolves to `default` for backward compatibility). Never pass `fast` or `ultrafast` unless the user explicitly asks for it in the current conversation (`override=user`).
 
@@ -82,8 +84,8 @@ Resolve `<skill-dir>` as the directory containing this `SKILL.md` file, then inv
 - **Windows (`pwsh`)**: [run-codex.ps1](./scripts/run-codex.ps1)
 - **macOS / Linux (`bash`)**: [run-codex.sh](./scripts/run-codex.sh)
 
-- **Execution Rule**: Because `codex` reads authentication from `~/.codex` and connects to the OpenAI API over the network, set `WaitMsBeforeAsync: 10000` when calling `run_command` (and if your `run_command` tool schema exposes a `BypassSandbox` parameter, set `BypassSandbox: true` ONLY on this dispatch command while keeping your own inspection/review commands sandboxed).
-- **Async Handling**: Coding tasks often take 30–180 seconds. If the command moves to background after 10 seconds, **stop calling tools and wait** — the system automatically wakes you when the background task finishes. Never poll in a loop.
+- **Execution Rule**: `codex` reads authentication from `~/.codex` and connects to the OpenAI API over the network. Run the launcher through your host's shell tool as an asynchronous command when the tool supports it (Antigravity `run_command`: `WaitMsBeforeAsync: 10000`; Claude Code `Bash`: `run_in_background: true`). If your shell tool sandboxes commands and the sandbox blocks network or `~/.codex` access, lift the sandbox ONLY on this dispatch command (Antigravity: `BypassSandbox: true`; Claude Code: `dangerouslyDisableSandbox: true`) while keeping your own inspection/review commands sandboxed.
+- **Async Handling**: Coding tasks often take 30–180 seconds. Once the command is running in the background, **stop calling tools and wait** — the host wakes you when the background task finishes. Never poll in a loop.
 - **Command Shape** (resolve `<skill-dir>` and `<workspace-abs-path>` to concrete literal paths — avoid `$(...)` or shell variables so user approval prefix-matches cleanly):
 
 ```powershell
@@ -125,9 +127,9 @@ Launchers export `CODEX_WORKSPACE_ROOT`, `CODEX_TASK_DIR`, `CODEX_ARTIFACTS_DIR`
 1. **Read Worker Summary**: Read `<workspace-root>/.scratch/<feature-slug>/codex/<task-id>/summary.md` and check `artifacts/` (and verify no dangling `/tmp/` evidence links).
 2. **Inspect Actual Diffs**:
    - Run `git status --short` (in host repo and any touched submodules) to check for untracked files or unexpected deletions.
-   - Run `git diff` (and read new untracked files with `read_file`) to review every changed line against your Stage 2 `task.md`:
+   - Run `git diff` (and read new untracked files) to review every changed line against your Stage 2 `task.md`:
      - Did Codex follow the exact architecture and interfaces?
-     - Did it touch any forbidden files?
+     - Did it touch any forbidden or out-of-scope files? (List them in the rework file for Codex to revert.)
      - Are error handling, types, security, and edge cases properly handled?
 3. **Run Independent Verification**: Run the project's test suite, typechecker, or linter yourself to confirm everything passes cleanly.
 
@@ -135,7 +137,7 @@ Launchers export `CODEX_WORKSPACE_ROOT`, `CODEX_TASK_DIR`, `CODEX_ARTIFACTS_DIR`
 - **If Review Fails**:
   1. Write concrete, actionable feedback (exact file paths, line numbers, design deviations, or compiler/test error output) to `<workspace-root>/.scratch/<feature-slug>/codex/<task-id>/rework-1.md`.
   2. Dispatch rework by re-running the launcher with `-ResumeLast` (`--resume-last`) and `-Rework 1` (`--rework 1`).
-  3. Repeat Stage 4 review. Limit automatic rework to **at most 2 rounds**; if Codex still fails after 2 rounds, halt and report the exact blocker to the user.
+  3. Repeat Stage 4 review. Limit automatic rework to **at most 2 rounds**; if Codex still fails after 2 rounds, halt, report the exact blocker, and let the user choose: (a) approve you taking over the remaining fixes, (b) authorize one more rework round, or (c) abandon the task. Do not take over or dispatch more rework before the user chooses.
 - **If Review Passes**:
   Report concisely to the user:
   1. Architectural design summary;
