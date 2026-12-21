@@ -5,10 +5,7 @@ set -euo pipefail
 # Configurable Governance & Quota Constants
 # ---------------------------------------------------------------------------
 QUOTA_HARD_STOP_REM=2            # Hard block dispatch when remaining <= 2% before reset (no bypass)
-WEEKLY_HIGH_MODEL_REM=30         # Use WEEKLY_HIGH_MODEL when weekly remaining > 30%
-WEEKLY_HIGH_MODEL="gpt-6.3-astra"
-WEEKLY_DEFAULT_MODEL="gpt-6.2-sol"
-WEEKLY_WINDOW_MIN_MINUTES=10000  # 7-day weekly window is 10080 minutes
+DEFAULT_MODEL="gpt-6.2-sol"
 
 # ---------------------------------------------------------------------------
 # CLI Defaults
@@ -22,7 +19,7 @@ LEGACY_SPEC_FILE=""
 SUMMARY_FILE=""
 WORK_DIR="$(pwd)"
 SANDBOX="danger-full-access"
-MODEL="auto"
+MODEL="$DEFAULT_MODEL"
 REASONING_EFFORT="xhigh"
 SPEED_TIER="default"
 WORK_MODE="auto"
@@ -48,7 +45,7 @@ Task & Path Options:
 
 Execution & Speed Options:
   --sandbox <mode>            read-only | workspace-write | danger-full-access
-  --model <slug>              auto | <model-slug> (default: auto; weekly rem > 30% -> gpt-6.3-astra, else gpt-6.2-sol)
+  --model <slug>              Model slug (default: gpt-6.2-sol; auto maps to gpt-6.2-sol)
   --reasoning-effort <level>  Reasoning effort (default: xhigh)
   --speed-tier <tier>         default | fast | ultrafast | auto (default: default; auto maps to default)
   --work-mode <mode>          Compatibility flag (ignored; default-only speed policy)
@@ -361,29 +358,23 @@ if git -C "$WORKSPACE_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; the
       fi
       mkdir -p "$(dirname "$EXCLUDE_PATH")"
       if [[ ! -f "$EXCLUDE_PATH" ]] || ! grep -qxF ".scratch/" "$EXCLUDE_PATH"; then
-        printf "\n# dispatch-codex-worker scratch artifacts\n.scratch/\n" >> "$EXCLUDE_PATH"
+        printf "\n# Antigravity dispatch-codex-worker scratch artifacts\n.scratch/\n" >> "$EXCLUDE_PATH"
       fi
     fi
   fi
 fi
 
-# Resolve quota hard floor (<= 2%, no bypass), weekly-quota model policy, and speed policy
+# Resolve quota hard floor (<= 2%, no bypass), default model policy, and speed policy
 set +e
-POLICY_OUTPUT="$("$PYTHON_BIN" - "$SPEED_TIER" "$MODEL" "$QUOTA_HARD_STOP_REM" \
-  "$WEEKLY_HIGH_MODEL_REM" "$WEEKLY_HIGH_MODEL" "$WEEKLY_DEFAULT_MODEL" "$WEEKLY_WINDOW_MIN_MINUTES" <<'PY'
+POLICY_OUTPUT="$("$PYTHON_BIN" - "$SPEED_TIER" "$MODEL" "$DEFAULT_MODEL" "$QUOTA_HARD_STOP_REM" <<'PY'
 import datetime
 import glob
 import json
 import os
 import sys
 
-(
-    speed_tier, model_arg, hard_stop_rem_s,
-    weekly_high_rem_s, weekly_high_model, weekly_default_model, weekly_win_min_s
-) = sys.argv[1:8]
+speed_tier, model_arg, default_model, hard_stop_rem_s = sys.argv[1:5]
 HARD_STOP_REM = float(hard_stop_rem_s)
-WEEKLY_HIGH_REM = float(weekly_high_rem_s)
-WEEKLY_WIN_MIN = float(weekly_win_min_s)
 
 now_env = os.environ.get("CODEX_NOW_EPOCH", "").strip()
 now_epoch = float(now_env) if now_env else datetime.datetime.now().timestamp()
@@ -469,7 +460,7 @@ if latest_rl is not None:
             sys.stderr.write(
                 f"[CODEX-WORKER] Quota hard stop: {win_name} remaining quota is {rem:.1f}% "
                 f"(<= {HARD_STOP_REM:.0f}% floor; used={used:.1f}%, resets at {reset_local} local, in {left_str}). "
-                f"Dispatch blocked; the orchestrator agent should take over directly.\n"
+                f"Dispatch blocked; Antigravity should take over directly.\n"
             )
             sys.exit(3)
 
@@ -484,51 +475,19 @@ else:
     res_speed = speed_tier
     speed_log = f"{speed_tier} (override=user)"
 
-# Model selection policy (weekly remaining > 30% -> gpt-6.3-astra, else gpt-6.2-sol)
-if model_arg and model_arg != "auto":
+# Model selection policy (fixed default gpt-6.2-sol; auto maps to default; explicit slug overrides)
+if model_arg == default_model:
+    res_model = default_model
+    model_log = default_model
+elif model_arg == "auto":
+    res_model = default_model
+    model_log = f"auto -> {default_model} (fixed-default policy)"
+elif model_arg:
     res_model = model_arg
     model_log = f"{model_arg} (override=user)"
-elif latest_rl is None:
-    res_model = weekly_default_model
-    model_log = f"auto -> {weekly_default_model} (fallback=no_rate_limits)"
 else:
-    weekly_win = None
-    for win_name in ("primary", "secondary"):
-        win = latest_rl.get(win_name)
-        if not isinstance(win, dict):
-            continue
-        try:
-            if float(win.get("window_minutes", 0)) >= WEEKLY_WIN_MIN:
-                weekly_win = win
-                break
-        except (TypeError, ValueError):
-            continue
-    if weekly_win is None and isinstance(latest_rl.get("primary"), dict):
-        weekly_win = latest_rl.get("primary")
-
-    if weekly_win is None:
-        res_model = weekly_default_model
-        model_log = f"auto -> {weekly_default_model} (fallback=invalid_window)"
-    else:
-        try:
-            used = float(weekly_win["used_percent"])
-            win_min = float(weekly_win["window_minutes"])
-            resets_at = float(weekly_win["resets_at"])
-        except (KeyError, TypeError, ValueError):
-            res_model = weekly_default_model
-            model_log = f"auto -> {weekly_default_model} (fallback=invalid_window)"
-        else:
-            if win_min <= 0 or now_epoch >= resets_at:
-                res_model = weekly_high_model
-                model_log = f"auto -> {weekly_high_model} (weekly past_reset)"
-            else:
-                rem = max(0.0, min(100.0, 100.0 - used))
-                if rem > WEEKLY_HIGH_REM:
-                    res_model = weekly_high_model
-                    model_log = f"auto -> {weekly_high_model} (weekly rem={rem:.0f}% > {WEEKLY_HIGH_REM:.0f}%)"
-                else:
-                    res_model = weekly_default_model
-                    model_log = f"auto -> {weekly_default_model} (weekly rem={rem:.0f}% <= {WEEKLY_HIGH_REM:.0f}%)"
+    res_model = ""
+    model_log = "(codex default)"
 
 print(res_speed)
 print(speed_log)

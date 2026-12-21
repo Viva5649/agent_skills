@@ -21,7 +21,7 @@ param(
     [ValidateSet("read-only", "workspace-write", "danger-full-access")]
     [string]$Sandbox = "danger-full-access",
 
-    [string]$Model = "auto",
+    [string]$Model = "gpt-6.2-sol",
 
     [ValidateSet("", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")]
     [string]$ReasoningEffort = "xhigh",
@@ -50,11 +50,8 @@ $OutputEncoding = $utf8NoBom
 # ---------------------------------------------------------------------------
 # Configurable Governance & Quota Constants
 # ---------------------------------------------------------------------------
-$QUOTA_HARD_STOP_REM       = 2.0             # Hard block dispatch when remaining <= 2% before reset (no bypass)
-$WEEKLY_HIGH_MODEL_REM     = 30.0            # Use WEEKLY_HIGH_MODEL when weekly remaining > 30%
-$WEEKLY_HIGH_MODEL         = "gpt-6.3-astra"
-$WEEKLY_DEFAULT_MODEL      = "gpt-6.2-sol"
-$WEEKLY_WINDOW_MIN_MINUTES = 10000.0         # 7-day weekly window is 10080 minutes
+$QUOTA_HARD_STOP_REM = 2.0            # Hard block dispatch when remaining <= 2% before reset (no bypass)
+$DEFAULT_MODEL       = "gpt-6.2-sol"
 
 function Fail-Launcher {
     param([string]$Message, [int]$Code = 2)
@@ -322,13 +319,13 @@ if ($wsInGit.Code -eq 0) {
                 Get-Content -LiteralPath $excludePath -Encoding UTF8 -ErrorAction SilentlyContinue
             } else { @() }
             if ($existing -notcontains ".scratch/") {
-                Add-Content -LiteralPath $excludePath -Value "`n# dispatch-codex-worker scratch artifacts`n.scratch/" -Encoding UTF8
+                Add-Content -LiteralPath $excludePath -Value "`n# Antigravity dispatch-codex-worker scratch artifacts`n.scratch/" -Encoding UTF8
             }
         }
     }
 }
 
-# 7. Resolve quota hard floor (<= 2%, no bypass), weekly-quota model policy, and speed policy
+# 7. Resolve quota hard floor (<= 2%, no bypass), default model policy, and speed policy
 function Resolve-DispatchPolicy {
     $nowEpoch = if ($env:CODEX_NOW_EPOCH) { [double]$env:CODEX_NOW_EPOCH } else { [double][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 
@@ -392,7 +389,7 @@ function Resolve-DispatchPolicy {
                 $resetLocal = [DateTimeOffset]::FromUnixTimeSeconds([long][Math]::Floor($resetsAt)).ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                 $leftH = ($resetsAt - $nowEpoch) / 3600.0
                 $leftStr = if ($leftH -ge 24.0) { ("{0:F1}d" -f ($leftH / 24.0)) } else { ("{0:F1}h" -f $leftH) }
-                Fail-Launcher ("Quota hard stop: {0} remaining quota is {1:F1}% (<= {2:F0}% floor; used={3:F1}%, resets at {4} local, in {5}). Dispatch blocked; the orchestrator agent should take over directly." -f $winName, $rem, $QUOTA_HARD_STOP_REM, $used, $resetLocal, $leftStr) 3
+                Fail-Launcher ("Quota hard stop: {0} remaining quota is {1:F1}% (<= {2:F0}% floor; used={3:F1}%, resets at {4} local, in {5}). Dispatch blocked; Antigravity should take over directly." -f $winName, $rem, $QUOTA_HARD_STOP_REM, $used, $resetLocal, $leftStr) 3
             }
         }
     }
@@ -411,60 +408,22 @@ function Resolve-DispatchPolicy {
         $speedLog = "$SpeedTier (override=user)"
     }
 
-    # Model selection policy (weekly remaining > 30% -> gpt-6.3-astra, else gpt-6.2-sol)
-    if ($Model -and $Model -ne "auto") {
+    # Model selection policy (fixed default gpt-6.2-sol; auto maps to default; explicit slug overrides)
+    if ($Model -eq $DEFAULT_MODEL) {
+        $resModel = $DEFAULT_MODEL
+        $modelLog = $DEFAULT_MODEL
+    }
+    elseif ($Model -eq "auto") {
+        $resModel = $DEFAULT_MODEL
+        $modelLog = "auto -> $DEFAULT_MODEL (fixed-default policy)"
+    }
+    elseif ($Model) {
         $resModel = $Model
         $modelLog = "$Model (override=user)"
     }
-    elseif ($null -eq $latestRl) {
-        $resModel = $WEEKLY_DEFAULT_MODEL
-        $modelLog = "auto -> $WEEKLY_DEFAULT_MODEL (fallback=no_rate_limits)"
-    }
     else {
-        $weeklyWin = $null
-        foreach ($winName in @("primary", "secondary")) {
-            $win = $latestRl.$winName
-            if ($null -eq $win) { continue }
-            try {
-                if ([double]$win.window_minutes -ge $WEEKLY_WINDOW_MIN_MINUTES) {
-                    $weeklyWin = $win
-                    break
-                }
-            } catch { continue }
-        }
-        if ($null -eq $weeklyWin -and $null -ne $latestRl.primary) {
-            $weeklyWin = $latestRl.primary
-        }
-
-        if ($null -eq $weeklyWin) {
-            $resModel = $WEEKLY_DEFAULT_MODEL
-            $modelLog = "auto -> $WEEKLY_DEFAULT_MODEL (fallback=invalid_window)"
-        }
-        else {
-            try {
-                $used = [double]$weeklyWin.used_percent
-                $winMin = [double]$weeklyWin.window_minutes
-                $resetsAt = [double]$weeklyWin.resets_at
-                if ($winMin -le 0 -or $nowEpoch -ge $resetsAt) {
-                    $resModel = $WEEKLY_HIGH_MODEL
-                    $modelLog = "auto -> $WEEKLY_HIGH_MODEL (weekly past_reset)"
-                }
-                else {
-                    $rem = [Math]::Max(0.0, [Math]::Min(100.0, 100.0 - $used))
-                    if ($rem -gt $WEEKLY_HIGH_MODEL_REM) {
-                        $resModel = $WEEKLY_HIGH_MODEL
-                        $modelLog = ("auto -> {0} (weekly rem={1:F0}% > {2:F0}%)" -f $WEEKLY_HIGH_MODEL, $rem, $WEEKLY_HIGH_MODEL_REM)
-                    }
-                    else {
-                        $resModel = $WEEKLY_DEFAULT_MODEL
-                        $modelLog = ("auto -> {0} (weekly rem={1:F0}% <= {2:F0}%)" -f $WEEKLY_DEFAULT_MODEL, $rem, $WEEKLY_HIGH_MODEL_REM)
-                    }
-                }
-            } catch {
-                $resModel = $WEEKLY_DEFAULT_MODEL
-                $modelLog = "auto -> $WEEKLY_DEFAULT_MODEL (fallback=invalid_window)"
-            }
-        }
+        $resModel = ""
+        $modelLog = "(codex default)"
     }
 
     return @{ Tier = $resSpeed; SpeedLog = $speedLog; Model = $resModel; ModelLog = $modelLog }
