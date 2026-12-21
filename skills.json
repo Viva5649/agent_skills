@@ -1,8 +1,8 @@
 {
   "repos": {
     "EveryInc/compound-engineering-plugin": {
-      "commit": "2797c4f322fdd0a11a7f3b1087599fa84442f084",
-      "updated_at": "2026-12-21T00:43:10+08:00"
+      "commit": "0f34f50bb6353d0f880ab84d94e88ef4691e6536",
+      "updated_at": "2026-12-21T22:27:44+08:00"
     },
     "Fenng/Tech-Doc-Style-Chinese": {
       "commit": "cde3a4725256374dea20f4bc1196bfae5c543893",
@@ -17,8 +17,8 @@
       "updated_at": "2026-12-21T00:43:11+08:00"
     },
     "Viva5649/agent_skills": {
-      "commit": "b8fb33ad072e879c9ea2fa37e347e80d5c2b9c4f",
-      "updated_at": "2026-12-19T15:09:29+08:00"
+      "commit": "d3b4949aae3f69b896d09c6c6b06d4ab3718d689",
+      "updated_at": "2026-12-21T22:27:44+08:00"
     },
     "ailabs-393/ai-labs-claude-skills": {
       "commit": "1a12bc7aadcc7b211f77a7455db454b77a71f827",
@@ -29,8 +29,8 @@
       "updated_at": "2026-12-21T00:43:12+08:00"
     },
     "alchaincyf/huashu-design": {
-      "commit": "43dc901889c24750a5661fd8defdd98695c57155",
-      "updated_at": "2026-12-21T00:43:12+08:00"
+      "commit": "5a9ece81e7774a1a1bbdbab8da55daef571e2b68",
+      "updated_at": "2026-12-21T22:27:45+08:00"
     },
     "anthropics/skills": {
       "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
@@ -49,8 +49,8 @@
       "updated_at": "2026-12-21T00:43:13+08:00"
     },
     "garrytan/gstack": {
-      "commit": "2b1d8424aa1de6517af94a8dcc86b915be820658",
-      "updated_at": "2026-12-21T00:43:15+08:00"
+      "commit": "814dd5a49c6e515d22c3c9a48a0acb37d05a4ad0",
+      "updated_at": "2026-12-21T22:27:46+08:00"
     },
     "humanlayer/skills": {
       "commit": "4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329",
@@ -73,8 +73,8 @@
       "updated_at": "2026-12-21T00:43:16+08:00"
     },
     "morluto/rea": {
-      "commit": "6779528abba9a55ce051379cb541181c13c32a83",
-      "updated_at": "2026-12-21T00:43:18+08:00"
+      "commit": "8e7f8997c5c83c70b80bec5c90d8a2a7027e6ec8",
+      "updated_at": "2026-12-21T22:27:46+08:00"
     },
     "op7418/guizang-ppt-skill": {
       "commit": "93d21bf4a73a851907a6eb00acbf30618236667a",
@@ -93,8 +93,8 @@
       "updated_at": "2026-09-29T22:56:33+08:00"
     },
     "vercel-labs/skills": {
-      "commit": "97dc068369c333513f644050f39315cb745d73d4",
-      "updated_at": "2026-12-21T00:43:18+08:00"
+      "commit": "fbf1a44bbc4ba991ba6efdba08580f82dbbb8c75",
+      "updated_at": "2026-12-21T22:27:46+08:00"
     }
   },
   "skills": {

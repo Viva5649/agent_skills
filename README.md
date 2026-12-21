@@ -26,7 +26,7 @@
 | `dispatch-codex-worker` | 让主控 agent 担任架构师与验收员，通过任务契约把编码、重构、缺陷修复和只读调研派发给本地 Codex CLI，独立审查 diff 并按需返工 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `execute-tickets` | 按依赖顺序执行已准备好的实现 ticket，逐张实现、验证、评审，支持多仓库和中断后续跑 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `explain-concept` | 概念通俗讲解与可视化。输出生活化例子、记忆方法，适合时按概念结构选 mermaid / SVG / HTML 出图 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ❌ |
-| `optimize-docs-readability` | 长文可读性优化。起草或大改面向人的长文后，或要求优化已有文档时，直接修复并列出问题清单，中文文档的用词和排版交给 `tech-doc-style-chinese`；只要求审阅时只给问题和改写建议 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
+| `optimize-docs-readability` | 长文可读性优化。起草或大改报告、估算文档、交互式 HTML 数据报告等面向人的长文后，或要求优化已有文档、对外发布稿时，直接修复结构、表格、公式、图表、用词与排版并列出问题清单，中文文档交给 `tech-doc-style-chinese`；只要求审阅时只给问题和改写建议 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `optimize-prompt` | 提示词优化。基于 57 个提示词框架选择合适结构，先澄清目标、受众、上下文再改写 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ❌ |
 | `publish-site` | 管理个人 Vantage 站点，把已准备好的内容转成双主题编辑风格 HTML 报告并发布 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
 | `send-email` | 通过 SMTP 发送邮件，支持 Markdown 转 HTML、附件、多收件人与 CC/BCC | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | ✅ |
