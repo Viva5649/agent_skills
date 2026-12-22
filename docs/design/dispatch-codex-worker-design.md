@@ -13,7 +13,8 @@
 ### 职责硬边界
 
 - **主控 agent（Architect & Reviewer）**：负责先期代码调研、架构与接口定型、撰写任务契约、执行独立 `git status` 与逐行 `git diff` 审查、自行运行测试验收、决定放行或返工，以及严格守护 Git 历史审批线。从派发起到第 5 阶段结案（验收放行，或 2 轮返工后仍未达标而停机）为止，主控 agent 除任务契约目录外不直接改动该任务范围内的业务源码或测试代码，审查发现的问题通过返工交回 Codex，结案后再修改这些文件按宿主规则处理；唯一例外是启动脚本因剩余额度 `<= 2%` 返回退出码 `3` 时，主控 agent 直接接手完成当前任务。
-- **范围外改动**：Codex 改动了 `task.md` 范围之外的文件时，同样写入返工说明由 Codex 撤回。主控 agent 不自行还原，避免覆盖用户在派发前已有的未提交改动。
+- **Markdown 与 HTML 归主控 agent**：Codex 不新建、修改或删除 `.md`、`.html` 文件，由主控 agent 在代码验收后按 `summary.md` 的「Docs To Update」清单修改，机制见「Markdown 与 HTML 改动门禁」。
+- **范围外改动**：Codex 改动了 `task.md` 范围之外的其他文件时，同样写入返工说明由 Codex 撤回。主控 agent 不自行还原，避免覆盖用户在派发前已有的未提交改动。
 - **派发决策**：是否派发由宿主规则决定，例如项目规则允许主控 agent 直接完成小范围局部修改。本 Skill 只约束已决定派发的任务，主控 agent 按宿主规则直接完成的任务不启用本 Skill，也不受上述硬边界限制。
 - **Codex CLI（Worker）**：仅依赖派发时提供的任务契约与工作目录上下文执行任务，在限定文件边界内修改代码、运行自测并将非编译证据落入专属产物目录。严禁擅自执行 `git commit`、`git push`、`git reset --hard` 或 `git checkout --`。
 
@@ -62,6 +63,15 @@
 3. **兼容性的 Git 排除注册**：仅针对顶层 `WORKSPACE_ROOT` 先运行 `git check-ignore -q .scratch/`；尚未被 `.gitignore` 忽略时，通过 `git rev-parse --git-path info/exclude` 解析实际排除文件路径（同时兼容未预设 `.git/info/` 目录的主仓库与 `.git` 为指向文件的子模块/worktree），自动 `mkdir -p` 父目录并写入 `.scratch/`，避免污染被追踪的 `.gitignore`。
 4. **退出后置巡检**：Codex 正常生成总结报告后，脚本自动扫描正文是否残留 `/tmp/` 路径引用，命中时向标准错误流打印醒目告警，提醒审查员确认保留证据已落入 `artifacts/` 且无悬空链接。
 
+## Markdown 与 HTML 改动门禁
+
+只靠任务单写明禁令，漏写一次就会失效，因此由启动脚本统一执行：
+
+1. **附加禁令**：把禁止修改 `.md`、`.html` 的规则附在标准输入的任务单末尾，返工单同样附加；`task.md` 文件本身不变。
+2. **前后比对**：运行前记录各仓库的基准提交，以及与基准提交有差异的 `.md`、`.html` 文件的 SHA-256，运行后用同一基准再取一次。两次结果不同即命中，因此派发前已有的未提交改动不会误报，Codex 擅自提交的改动也能查出。范围包括顶层工作区、`--work-dir` 所在仓库和已初始化的子仓库。
+3. **命中处理**：向标准错误流列出文件并返回退出码 `4`；Codex 自身失败时保留 Codex 的退出码。脚本不自动还原，因为用户可能在运行期间编辑了同类文件，由主控 agent 查看差异后处理。
+4. **不检查的情况**：`read-only` 沙盒、`--allow-doc-edits`（仅限用户明确要求）、非 Git 目录（打印告警），以及 `.scratch/` 和被 Git 忽略的文件，后者用于存放总结、评审报告和证据。
+
 ## 额度硬下限、模型选择与速度档位策略
 
 ### 2% 额度硬下限（无绕过，自动接管）
@@ -90,6 +100,7 @@
 | `README.md` | 中英文入口说明、参数契约与目录结构概览 |
 | `scripts/run-codex.sh` | macOS / Linux Bash 启动器：路径组装与守卫、superproject 上溯、`info/exclude` 注册、额度拦截与默认模型、默认标准档位与 `/tmp/` 巡检 |
 | `scripts/run-codex.ps1` | Windows PowerShell 对等启动器，保持全部参数、守卫、额度拦截与默认模型及默认标准档位逻辑一致 |
+| `tests/test_doc_gate.py` | 用模拟的 `codex` 验证 `run-codex.sh` 的 Markdown 与 HTML 改动门禁 |
 | `resources/implementation-task.md` | 新功能与重构任务契约模板（含 `CODEX_ARTIFACTS_DIR` 与 `CODEX_BUILD_DIR` 约束） |
 | `resources/bugfix-task.md` | 缺陷排查与最小修复任务契约模板 |
 | `resources/research-task.md` | `--sandbox read-only` 只读调研与审计任务契约模板 |
@@ -103,4 +114,5 @@
 1. **可移植性与泄露核查**：扫描 `skills/dispatch-codex-worker/` 与本文档，确认不存在真实业务项目名称、私有主机绝对路径（如个人主目录硬编码路径）、真机序列号或内部接口，且各相对资源路径有效；确认 `SKILL.md`、`README.md` 与启动脚本提示语以「主控 agent」指代发起派发并负责验收的角色，宿主名称只出现在并列的宿主参数示例和兼容宿主列表中。
 2. **脚本语法与路径守卫**：在 macOS / Linux 运行 `bash -n scripts/run-codex.sh`；在测试环境验证子仓库 `--work-dir` 自动上溯至顶层工作区、入口守卫拦截 `/tmp/` 与 `.codex-tasks/` 及子模块 `.scratch/`、`--allow-external-paths` 放行、缺失 `.git/info/` 时的排除注册与后置 `/tmp/` 告警。
 3. **额度硬下限、模型选择与速度档位验证**：使用测试控制变量（`CODEX_SESSIONS_DIR`、`CODEX_NOW_EPOCH`、`CODEX_DRY_RUN`），验证 `primary` 或 `secondary` 在重置前剩余 `<= 2%` 时无论 `--model` 或 `--speed-tier` 为何值、也无论快照是否超过 `6` 小时均以退出码 `3` 硬拦截，且越过 `resets_at` 后自动放行；验证默认派发及 `--model auto` 在不同周额度余量与无日志场景下均输出 `--model gpt-6.2-sol` 与 `model_reasoning_effort="xhigh"`，显式 `--model <slug>` 正常覆盖并打印 `override=user`；验证默认派发及 `--speed-tier auto` 均输出 `service_tier="default"`，仅显式指定 `fast|ultrafast` 时打印 `override=user`。
-4. **真实短探针与跨平台说明**：在有可用凭据的宿主环境可执行一次 `--sandbox read-only --reasoning-effort low` 短探针确认 `-c service_tier="..."` 正常生效；在缺少 `pwsh` 的非 Windows 环境无法运行 `run-codex.ps1` 时，需明确标注 PowerShell 脚本未执行。
+4. **Markdown 与 HTML 改动门禁**：运行 `python3 skills/dispatch-codex-worker/tests/test_doc_gate.py`。
+5. **真实短探针与跨平台说明**：在有可用凭据的宿主环境可执行一次 `--sandbox read-only --reasoning-effort low` 短探针确认 `-c service_tier="..."` 正常生效；在缺少 `pwsh` 的非 Windows 环境无法运行 `run-codex.ps1` 时，需明确标注 PowerShell 脚本未执行。

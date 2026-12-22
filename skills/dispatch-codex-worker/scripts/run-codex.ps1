@@ -16,6 +16,9 @@ param(
 
     [switch]$AllowExternalPaths,
 
+    # Let Codex edit .md/.html files (only when the user asks for it)
+    [switch]$AllowDocEdits,
+
     [string]$WorkDir = (Get-Location).Path,
 
     [ValidateSet("read-only", "workspace-write", "danger-full-access")]
@@ -435,6 +438,54 @@ $speedLog = $policy.SpeedLog
 $resolvedModel = $policy.Model
 $modelLog = $policy.ModelLog
 
+# Doc edit gate: Codex must not touch .md/.html files. The rule is appended to the
+# prompt, and files are compared before/after the run (exit code 4).
+$docGate = -not ($AllowDocEdits -or $Sandbox -eq "read-only")
+$docRule = @'
+## Launcher Rule: No Markdown or HTML Edits (overrides any conflicting scope above)
+- Do NOT create, modify, or delete any `.md` or `.html` file. The launcher compares these files before and after your run and rejects changes.
+- Only exception: summaries, reports, and evidence this contract asks for inside Git-ignored process directories such as `.scratch/`.
+- If your code changes require `.md` or `.html` updates, list each file and the needed content under "Docs To Update" in your final response; the orchestrator agent makes those edits.
+'@
+
+# Workspace, -WorkDir repo, and initialized submodules, each with its base commit
+function Get-DocGateRepos {
+    $repos = [ordered]@{}
+    $dirs = @($WorkspaceRoot, $WorkDir) + @($submoduleRoots | Where-Object { Test-Path -LiteralPath (Join-Path $_ ".git") })
+    foreach ($dir in $dirs) {
+        $top = Invoke-GitCapture $dir @("rev-parse", "--show-toplevel")
+        if ($top.Code -ne 0 -or $top.Lines.Count -eq 0 -or -not $top.Lines[0]) { continue }
+        $root = Normalize-PathValue $top.Lines[0].Trim()
+        if ($repos.Contains($root)) { continue }
+        $head = Invoke-GitCapture $root @("rev-parse", "--verify", "-q", "HEAD")
+        # Repos without commits are compared against the empty tree
+        $repos[$root] = if ($head.Code -eq 0) { $head.Lines[0].Trim() } else { "4b825dc642cb6eb9a060e54bf8d69288fbee4904" }
+    }
+    return $repos
+}
+
+# Path -> SHA-256 (or "absent") for each .md/.html file differing from the base commit
+function Get-DocSnapshot {
+    param($Repos)
+    $snap = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+    $spec = @("--", ":(icase)*.md", ":(icase)*.html")
+    foreach ($root in $Repos.Keys) {
+        $diff = Invoke-GitCapture $root (@("--no-optional-locks", "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", $Repos[$root]) + $spec)
+        $new = Invoke-GitCapture $root (@("--no-optional-locks", "ls-files", "--others", "--exclude-standard", "-z") + $spec)
+        if ($diff.Code -ne 0 -or $new.Code -ne 0) {
+            Fail-Launcher "Doc edit gate could not read Git state in: $root"
+        }
+        $names = (($diff.Lines -join "`n") + [char]0 + ($new.Lines -join "`n")).Split([char]0)
+        foreach ($name in $names) {
+            if (-not $name) { continue }
+            $path = Normalize-PathValue (Join-Path $root $name)
+            if (Test-IsUnderPath $path $scratchRoot) { continue }
+            $snap[$path] = if (Test-Path -LiteralPath $path -PathType Leaf) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash } else { "absent" }
+        }
+    }
+    return $snap
+}
+
 # Create output and artifacts directories after guard and quota checks pass
 $summaryDir = Split-Path -Parent $SummaryFile
 if ($summaryDir -and -not (Test-Path -LiteralPath $summaryDir)) {
@@ -490,6 +541,15 @@ Write-Host "[CODEX-WORKER] BuildDir: $buildDir"
 if ($AllowExternalPaths) {
     Write-Host "[CODEX-WORKER] Guard   : bypassed (-AllowExternalPaths)"
 }
+if ($docGate) {
+    Write-Host "[CODEX-WORKER] DocGate : on (.md/.html edits rejected with exit code 4)"
+}
+elseif ($AllowDocEdits) {
+    Write-Host "[CODEX-WORKER] DocGate : bypassed (-AllowDocEdits)"
+}
+else {
+    Write-Host "[CODEX-WORKER] DocGate : off (read-only sandbox)"
+}
 Write-Host "------------------------------------------------------------"
 
 $env:CODEX_WORKSPACE_ROOT = $WorkspaceRoot
@@ -502,6 +562,19 @@ if ($env:CODEX_DRY_RUN -eq "1") {
     exit 0
 }
 
+$docRepos = [ordered]@{}
+$docBefore = $null
+if ($docGate) {
+    $specContent = $specContent + "`n`n" + $docRule + "`n"
+    $docRepos = Get-DocGateRepos
+    if ($docRepos.Count -gt 0) {
+        $docBefore = Get-DocSnapshot $docRepos
+    }
+    else {
+        [Console]::Error.WriteLine("[CODEX-WORKER] WARNING: Not a Git repository; .md/.html changes cannot be checked after the run.")
+    }
+}
+
 Push-Location -LiteralPath $WorkDir
 try {
     $specContent | & $codexExe @codexArgs
@@ -512,6 +585,18 @@ finally {
 }
 
 Write-Host "------------------------------------------------------------"
+$docChanged = @()
+if ($docRepos.Count -gt 0) {
+    $docAfter = Get-DocSnapshot $docRepos
+    $docChanged = @(@($docBefore.Keys) + @($docAfter.Keys) | Sort-Object -Unique -CaseSensitive | Where-Object {
+        -not ($docBefore.ContainsKey($_) -and $docAfter.ContainsKey($_) -and $docBefore[$_] -eq $docAfter[$_])
+    })
+    if ($docChanged.Count -gt 0) {
+        [Console]::Error.WriteLine("[CODEX-WORKER] Doc edit gate: .md/.html files changed during this run:")
+        foreach ($p in $docChanged) { [Console]::Error.WriteLine("  - $p") }
+        [Console]::Error.WriteLine("[CODEX-WORKER] The orchestrator agent must review these files; edits made by the user meanwhile are listed too.")
+    }
+}
 if ($exitCode -ne 0) {
     Write-Error "[CODEX-WORKER] Codex exited with non-zero code: $exitCode"
     exit $exitCode
@@ -521,7 +606,7 @@ if (-not (Test-Path -LiteralPath $SummaryFile -PathType Leaf)) {
     Write-Warning "[CODEX-WORKER] Codex exited 0, but SummaryFile was not created at: $SummaryFile"
 }
 else {
-    Write-Host "[CODEX-WORKER] Completed successfully. Final summary saved to: $SummaryFile"
+    Write-Host "[CODEX-WORKER] Codex run finished. Final summary saved to: $SummaryFile"
     $tmpMatches = Select-String -LiteralPath $SummaryFile -Pattern '(/tmp/|/private/tmp/|\\AppData\\Local\\Temp\\)' -ErrorAction SilentlyContinue | Select-Object -First 5
     if ($tmpMatches) {
         [Console]::Error.WriteLine("[CODEX-WORKER] WARNING: Summary references /tmp/ paths! Verify all retained evidence is saved in '$artifactsDir' and update links:")
@@ -529,5 +614,8 @@ else {
             [Console]::Error.WriteLine("$($m.LineNumber):$($m.Line)")
         }
     }
+}
+if ($docChanged.Count -gt 0) {
+    exit 4
 }
 exit 0

@@ -26,6 +26,7 @@ WORK_MODE="auto"
 RESUME_LAST=0
 SKIP_GIT_CHECK=0
 ALLOW_EXTERNAL_PATHS=0
+ALLOW_DOC_EDITS=0
 IMAGES=()
 
 usage() {
@@ -42,6 +43,7 @@ Task & Path Options:
   --spec-file <file>          Compatibility alias for --task-file
   --summary-file <file>       Explicit summary output path
   --allow-external-paths      Bypass entry path guard (not recommended)
+  --allow-doc-edits           Let Codex edit .md/.html files (only when the user asks for it)
 
 Execution & Speed Options:
   --sandbox <mode>            read-only | workspace-write | danger-full-access
@@ -81,6 +83,7 @@ while [[ $# -gt 0 ]]; do
     --resume-last)          RESUME_LAST=1; shift ;;
     --skip-git-check)       SKIP_GIT_CHECK=1; shift ;;
     --allow-external-paths) ALLOW_EXTERNAL_PATHS=1; shift ;;
+    --allow-doc-edits)      ALLOW_DOC_EDITS=1; shift ;;
     --image)                require_arg "$@"; IMAGES+=("$2"); shift 2 ;;
     -h|--help)              usage; exit 0 ;;
     *)
@@ -506,6 +509,77 @@ SPEED_LOG="$(printf '%s\n' "$POLICY_OUTPUT" | sed -n '2p')"
 RESOLVED_MODEL="$(printf '%s\n' "$POLICY_OUTPUT" | sed -n '3p')"
 MODEL_LOG="$(printf '%s\n' "$POLICY_OUTPUT" | sed -n '4p')"
 
+# ---------------------------------------------------------------------------
+# Doc edit gate: Codex must not touch .md/.html files. The rule is appended to
+# the prompt, and files are compared before/after the run (exit code 4).
+# ---------------------------------------------------------------------------
+DOC_GATE=1
+if [[ "$ALLOW_DOC_EDITS" -eq 1 || "$SANDBOX" == "read-only" ]]; then
+  DOC_GATE=0
+fi
+DOC_RULE="$(cat <<'EOF'
+## Launcher Rule: No Markdown or HTML Edits (overrides any conflicting scope above)
+- Do NOT create, modify, or delete any `.md` or `.html` file. The launcher compares these files before and after your run and rejects changes.
+- Only exception: summaries, reports, and evidence this contract asks for inside Git-ignored process directories such as `.scratch/`.
+- If your code changes require `.md` or `.html` updates, list each file and the needed content under "Docs To Update" in your final response; the orchestrator agent makes those edits.
+EOF
+)"
+
+# Prints "<repo>\t<base commit>" for the workspace, the --work-dir repo, and initialized submodules.
+doc_gate_repos() {
+  local dir top base
+  {
+    printf '%s\n' "$WORKSPACE_ROOT" "$WORK_DIR"
+    while IFS= read -r dir; do
+      if [[ -n "$dir" && -e "$WORKSPACE_ROOT/$dir/.git" ]]; then
+        printf '%s\n' "$WORKSPACE_ROOT/$dir"
+      fi
+    done <<< "$SUBMODULES_LIST"
+  } | while IFS= read -r dir; do
+    top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+    [[ -n "$top" ]] || continue
+    # Repos without commits are compared against the empty tree
+    base="$(git -C "$top" rev-parse --verify -q HEAD || git -C "$top" hash-object -t tree /dev/null)"
+    printf '%s\t%s\n' "$top" "$base"
+  done | sort -u
+}
+
+# Prints "<path>\t<sha256 or absent>" for each .md/.html file differing from the base commit.
+doc_gate_snapshot() {
+  "$PYTHON_BIN" - "$WORKSPACE_ROOT/.scratch" "$DOC_REPOS" <<'PY'
+import hashlib
+import os
+import subprocess
+import sys
+
+scratch = os.path.realpath(sys.argv[1]) + os.sep
+SPEC = ["--", ":(icase)*.md", ":(icase)*.html"]
+
+def git(repo, *args):
+    out = subprocess.run(["git", "--no-optional-locks", "-C", repo, *args, *SPEC],
+                         check=True, stdout=subprocess.PIPE).stdout
+    return [os.fsdecode(p) for p in out.split(b"\0") if p]
+
+rows = set()
+for line in sys.argv[2].splitlines():
+    repo, base = line.rsplit("\t", 1)
+    names = git(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", base)
+    names += git(repo, "ls-files", "--others", "--exclude-standard", "-z")
+    for name in names:
+        path = os.path.join(os.path.realpath(repo), name)
+        if path.startswith(scratch):
+            continue
+        state = "absent"
+        if os.path.islink(path):
+            state = "link:" + os.readlink(path)
+        elif os.path.isfile(path):
+            with open(path, "rb") as f:
+                state = hashlib.sha256(f.read()).hexdigest()
+        rows.add(path + "\t" + state)
+sys.stdout.buffer.write(os.fsencode("".join(r + "\n" for r in sorted(rows))))
+PY
+}
+
 # Create task output directories after guard and quota checks pass
 mkdir -p "$(dirname "$SUMMARY_FILE")" "$ARTIFACTS_DIR"
 rm -f "$SUMMARY_FILE"
@@ -547,6 +621,13 @@ echo "[CODEX-WORKER] BuildDir: $BUILD_DIR"
 if [[ "$ALLOW_EXTERNAL_PATHS" -eq 1 ]]; then
   echo "[CODEX-WORKER] Guard   : bypassed (--allow-external-paths)"
 fi
+if [[ "$DOC_GATE" -eq 1 ]]; then
+  echo "[CODEX-WORKER] DocGate : on (.md/.html edits rejected with exit code 4)"
+elif [[ "$ALLOW_DOC_EDITS" -eq 1 ]]; then
+  echo "[CODEX-WORKER] DocGate : bypassed (--allow-doc-edits)"
+else
+  echo "[CODEX-WORKER] DocGate : off (read-only sandbox)"
+fi
 echo "------------------------------------------------------------"
 
 export CODEX_WORKSPACE_ROOT="$WORKSPACE_ROOT"
@@ -559,19 +640,55 @@ if [[ "${CODEX_DRY_RUN:-0}" == "1" ]]; then
   exit 0
 fi
 
+DOC_REPOS=""
+DOC_BEFORE=""
+if [[ "$DOC_GATE" -eq 1 ]]; then
+  DOC_REPOS="$(doc_gate_repos)"
+  if [[ -n "$DOC_REPOS" ]]; then
+    DOC_BEFORE="$(doc_gate_snapshot)"
+  else
+    echo "[CODEX-WORKER] WARNING: Not a Git repository; .md/.html changes cannot be checked after the run." >&2
+  fi
+fi
+
+set +e
 (
-  cd "$WORK_DIR"
-  "$CODEX_BIN" "${ARGS[@]}" < "$TASK_FILE"
+  cd "$WORK_DIR" || exit 1
+  if [[ "$DOC_GATE" -eq 1 ]]; then
+    "$CODEX_BIN" "${ARGS[@]}" < <(cat "$TASK_FILE"; printf '\n\n%s\n' "$DOC_RULE")
+  else
+    "$CODEX_BIN" "${ARGS[@]}" < "$TASK_FILE"
+  fi
 )
+CODEX_RC=$?
+set -e
 
 echo "------------------------------------------------------------"
+DOC_CHANGED=""
+if [[ -n "$DOC_REPOS" ]]; then
+  DOC_AFTER="$(doc_gate_snapshot)"
+  DOC_CHANGED="$(LC_ALL=C comm -3 <(printf '%s\n' "$DOC_BEFORE" | LC_ALL=C sort) <(printf '%s\n' "$DOC_AFTER" | LC_ALL=C sort) \
+    | awk -F'\t' '{ p = ($1 == "" ? $2 : $1); if (p != "") print p }' | LC_ALL=C sort -u)"
+  if [[ -n "$DOC_CHANGED" ]]; then
+    echo "[CODEX-WORKER] Doc edit gate: .md/.html files changed during this run:" >&2
+    printf '%s\n' "$DOC_CHANGED" | sed 's/^/  - /' >&2
+    echo "[CODEX-WORKER] The orchestrator agent must review these files; edits made by the user meanwhile are listed too." >&2
+  fi
+fi
+if [[ "$CODEX_RC" -ne 0 ]]; then
+  echo "[CODEX-WORKER] Codex exited with non-zero code: $CODEX_RC" >&2
+  exit "$CODEX_RC"
+fi
 if [[ ! -f "$SUMMARY_FILE" ]]; then
   echo "[CODEX-WORKER] Warning: Codex exited 0, but summary file was not created at: $SUMMARY_FILE" >&2
 else
-  echo "[CODEX-WORKER] Completed successfully. Final summary saved to: $SUMMARY_FILE"
+  echo "[CODEX-WORKER] Codex run finished. Final summary saved to: $SUMMARY_FILE"
   TMP_REFS="$(grep -nE '(/tmp/|/private/tmp/)' "$SUMMARY_FILE" | head -n 5 || true)"
   if [[ -n "$TMP_REFS" ]]; then
     echo "[CODEX-WORKER] WARNING: Summary references /tmp/ paths! Verify all retained evidence is saved in '$ARTIFACTS_DIR' and update links:" >&2
     printf '%s\n' "$TMP_REFS" >&2
   fi
+fi
+if [[ -n "$DOC_CHANGED" ]]; then
+  exit 4
 fi
