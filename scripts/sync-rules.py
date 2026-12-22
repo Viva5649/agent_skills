@@ -353,6 +353,8 @@ def cmd_after_sync(args):
         say("Note: global rule files are not set up on this machine.")
         say("  To link AGENTS.md, coding-rules.md and GEMINI.md into ~/.agents, ~/.codex, ~/.gemini/config and ~/.qoder:")
         say(f"    python3 {SCRIPT} install")
+        say("  If this machine has the personal_ai_infrastructure project, register it instead:")
+        say(f"    python3 {SCRIPT} set-project <path>")
         say("  To stop this reminder on a machine that should not have global rules:")
         say(f"    python3 {SCRIPT} install --skip")
     return 0

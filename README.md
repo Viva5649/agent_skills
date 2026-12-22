@@ -464,7 +464,7 @@ skillctl add garrytan/gstack --skill office-hours,plan-ceo-review,plan-eng-revie
 
 - `to-project` 和 `to-repo` 遇到有未提交改动的写入目标时，什么都不写；确认要覆盖时加 `--force`。
 - `install` 遇到已有文件：内容相同就换成软链接，内容不同只报告。
-- `skillctl sync` 结束时自动运行 `sync-rules.py after-sync`：登记过项目的机器比对两边，有不一致就提示；装过软链接的机器补上缺失的软链接；两样都没有、也没运行过 `install --skip` 的机器，打印 `install` 提示。
+- `skillctl sync` 结束时自动运行 `sync-rules.py after-sync`：登记过项目的机器比对两边，有不一致就提示；装过软链接的机器补上缺失的软链接；两样都没有、也没运行过 `install --skip` 的机器，打印 `install`、`set-project` 和 `install --skip` 的用法提示。
 
 日常流程：
 
