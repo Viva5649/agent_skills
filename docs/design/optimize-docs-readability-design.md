@@ -24,7 +24,7 @@ Viewer 在 2026-09-03 明确了三个痛点及其重要等级 `#2 > #3 > #1`。�
 | #3 | 该有的文档根本不存在——没有架构说明、没有"为什么这么设计"的记录 | `audit-docs-landscape` |
 | #1 | 入口和导航——新人不知道该读哪篇、从哪开始，文档之间没有路径 | `audit-docs-landscape` |
 
-生态调研结论（同日）：`#2` 在 skills 生态里是真空，没有可信的文档审查型 Skill；`#3` 和 `#1` 也没有。本机既有 Skill 覆盖的是**撰写**（`codebase-documenter`）、**漂移检测**（`neat-freak`）和**规格逆向**（`spec-miner`），没有任何一个从真人读者视角审查既有文档。
+生态调研结论（同日）：`#2` 在 skills 生态里是真空，没有可信的文档审查型 Skill；`#3` 和 `#1` 也没有。本机既有 Skill 覆盖的是**撰写**（`codebase-documenter`）和**漂移检测**（`neat-freak`），没有任何一个从真人读者视角审查既有文档。
 
 本 Skill 承接痛点 #2；痛点 #3 与 #1 的设计由 [`audit-docs-landscape` 设计](./audit-docs-landscape-design.md) 承载。
 
@@ -43,9 +43,8 @@ Viewer 在 2026-09-03 明确了三个痛点及其重要等级 `#2 > #3 > #1`。�
 本 Skill 不提供：
 
 - 在独立审阅中修改被审查文档，或修改任务范围外的文件；
-- 撰写新文档（`codebase-documenter`）；
+- 撰写新文档，包括从代码逆向生成规格或 API 文档（`codebase-documenter`）；
 - 文档与代码行为的语义一致性对账（`neat-freak`）；
-- 从代码逆向生成规格或 API 文档（`spec-miner`）；
 - 判断需求、计划、spec 或设计方案是否成立、完整、可行（`ce-doc-review`）；这些文档的文字可读性仍可由 `optimize-docs-readability` 审查；
 - 建立领域词汇表或 ADR（`domain-modeling`）；
 - 面向 agent 的指令文件的可读性优化（见第 8.2 节）；
@@ -59,7 +58,6 @@ Viewer 在 2026-09-03 明确了三个痛点及其重要等级 `#2 > #3 > #1`。�
 | `codebase-documenter` | 撰写 README、架构文档、API 文档、注释 | 它负责撰写；可在交付长文前调用第 9.1 节的可读性优化。独立审阅的 finding 仍可作为它的输入 |
 | `tech-doc-style-chinese` | 处理中文技术文档与产品文案的句子、用词和排版 | 本 Skill 负责文档层次与可读性，再按第 9.7 节调用它；中文规范问题与可读性 finding 分开记录 |
 | `neat-freak` | 让文档、规则文件、agent memory 与代码和运行时的实际行为对齐 | 它查**语义是否与代码相符**；我们查**读者照着这篇能否走通**（见第 9.2 节判据 7） |
-| `spec-miner` | 从既有代码逆向出规格、依赖图、API 文档 | 它生产内容；`audit-docs-landscape` 只指出缺口并把它派给 `spec-miner` |
 | `ce-doc-review` | 用角色视角审查需求、计划、spec 和设计方案的正确性、完整性与可行性 | 按审查目标分工：它审要求和方案是否成立，`optimize-docs-readability` 审文字是否让 Reader 读懂。同一篇设计文档可以分别接受两种审查；可读性通过不代表方案通过 |
 | `domain-modeling` | 建立领域词汇表和 `docs/adr/` | 它是 `audit-docs-landscape` 对"决策理由缺失"这类 finding 的指定归属 |
 | `codebase-design` | 让模块对 AI 可导航 | 目标读者不同：它优化 AI 可导航性，我们优化真人可读性。冲突时本文范围内以真人读者为准 |

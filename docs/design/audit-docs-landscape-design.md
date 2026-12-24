@@ -24,7 +24,7 @@ Viewer 在 2026-09-03 明确了三个痛点及其重要等级 `#2 > #3 > #1`。�
 | #3 | 该有的文档根本不存在——没有架构说明、没有"为什么这么设计"的记录 | `audit-docs-landscape` |
 | #1 | 入口和导航——新人不知道该读哪篇、从哪开始，文档之间没有路径 | `audit-docs-landscape` |
 
-生态调研结论（同日）：`#2` 在 skills 生态里是真空，没有可信的文档审查型 Skill；`#3` 和 `#1` 也没有。本机既有 Skill 覆盖的是**撰写**（`codebase-documenter`）、**漂移检测**（`neat-freak`）和**规格逆向**（`spec-miner`），没有任何一个从真人读者视角审查既有文档。
+生态调研结论（同日）：`#2` 在 skills 生态里是真空，没有可信的文档审查型 Skill；`#3` 和 `#1` 也没有。本机既有 Skill 覆盖的是**撰写**（`codebase-documenter`）和**漂移检测**（`neat-freak`），没有任何一个从真人读者视角审查既有文档。
 
 本 Skill 承接痛点 #3 与 #1；痛点 #2 的设计由 [`optimize-docs-readability` 设计](./optimize-docs-readability-design.md) 承载。
 
@@ -48,9 +48,8 @@ Agent-directed file、代码注释、docstring 和标识符命名不属于默认
 | Skill | 它做的 | 与本 Skill 的分界 |
 | --- | --- | --- |
 | `optimize-docs-readability` | 按请求直接优化具名文档或当前长文草稿；仅要求审阅时报告 Reader loss 与改写建议 | 信息已写下但文内表达让 Reader 自己找回来归它；缺失信息与跨篇导航归本 Skill，详见第 7.1 节与 [`optimize-docs-readability` 设计](./optimize-docs-readability-design.md) |
-| `codebase-documenter` | 撰写 README、架构文档、API 文档、注释 | 本 Skill 指出缺口与归属，由它撰写 |
+| `codebase-documenter` | 撰写 README、架构文档、API 文档、注释，以及从既有代码逆向出的规格和依赖图 | 本 Skill 指出缺口与归属，由它撰写 |
 | `neat-freak` | 让文档、规则文件、agent memory 与代码和运行时行为对齐 | 它查语义是否与代码相符；本 Skill 查文档需求是否被满足与入口能否到达 |
-| `spec-miner` | 从既有代码逆向出规格、依赖图、API 文档 | 本 Skill 只指出缺口并交给它生产内容 |
 | `domain-modeling` | 建立领域词汇表和 `docs/adr/` | 它承接决策理由缺失、ADR 等 finding |
 | `ce-doc-review` | 审查需求、计划、spec 和设计方案的正确性、完整性与可行性 | 本 Skill 不判断方案是否成立 |
 | `codebase-design` | 让模块对 AI 可导航 | 目标读者不同，本 Skill 优化真人导航；冲突时本 Skill 范围内以真人读者为准 |
@@ -169,9 +168,9 @@ Viewer 要求盘点一个仓库的文档全貌。低频、全仓库范围。
 | 缺口 | 缺失的文档，或具体的导航问题 |
 | 代码证据 | 触发它的具体路径。**没有代码证据的条目不报** |
 | 谁在什么时候被卡住 | 具体的 Reader 和触发时机（新人第一天、发布当晚、故障排查时） |
-| 落地归属 | 指派给 `codebase-documenter`、`domain-modeling`（ADR）或 `spec-miner` |
+| 落地归属 | 指派给 `codebase-documenter` 或 `domain-modeling`（ADR） |
 
-"落地归属"字段是 `audit-docs-landscape` 在四个既有 Skill 旁边成立的理由：它是派单器，不是抱怨清单。
+"落地归属"字段是 `audit-docs-landscape` 在三个既有 Skill 旁边成立的理由：它是派单器，不是抱怨清单。
 
 **与 `optimize-docs-readability` 相反，`audit-docs-landscape` 排序。** 按"谁被卡住、多快被卡住"降序。理由：写一篇新文档昂贵，Viewer 需要知道先写哪篇；而 `optimize-docs-readability` 的改写便宜，分级是浪费。这个不对称是有意的。
 

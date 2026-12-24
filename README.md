@@ -5,7 +5,7 @@
 本文档记录本机（macOS）当前的 skill 全貌，分三层：仓库自建、全局安装、项目级。全局安装的 skill 由 [`skillctl`](#六用-skillctl-管理全局-skill) 按仓库根目录的 `skills.json` 安装，来源仓库以它为准。
 
 - 自建 skill：18 个（`skills/`）
-- 全局安装：73 个（`~/.agents/skills/`，`~/.claude/skills/` 和 `~/.gemini/config/skills/` 下是指向它的软链接）
+- 全局安装：70 个（`~/.agents/skills/`，`~/.claude/skills/` 和 `~/.gemini/config/skills/` 下是指向它的软链接）
 - 项目级：6 个（`personal_ai_infrastructure/.claude/skills/`）
 - 外部聚合：7 个仓库，共 200 个 skill（`third_party/`）
 - 规则文件：3 份（`rules/`），跨机器共用，见「七」
@@ -70,7 +70,6 @@
 | `qiaomu-goal-meta-skill` | 把模糊任务转成结构化 Codex `/goal` 指令，含验收标准与边界条件 | [joeseesun/qiaomu-goal-meta-skill](https://github.com/joeseesun/qiaomu-goal-meta-skill) | ❌ |
 | `neat-freak` | 知识收尾。把项目文档、CLAUDE.md/AGENTS.md、agent 记忆和当前代码实际行为对齐 | [KKKKhazix/khazix-skills](https://github.com/KKKKhazix/khazix-skills) | ✅ |
 | `codebase-documenter` | 代码库文档撰写。README、架构说明、API 文档、上手指南 | [ailabs-393/ai-labs-claude-skills](https://github.com/ailabs-393/ai-labs-claude-skills) | ❌ |
-| `spec-miner` | 逆向工程。从无文档的遗留代码库里反推规格、依赖图与业务逻辑 | [jeffallan/claude-skills](https://github.com/jeffallan/claude-skills) | ❌ |
 | `reverse-engineer-anything` | 逆向工程。从成品或运行时证据分析原生、托管、Electron、固件、浏览器与 Linux 桌面应用目标，可反编译代码、比对版本或指导重建 | [morluto/rea](https://github.com/morluto/rea) | ❌ |
 | `smell` | 架构坏味道与复杂度热点检测，输出反模式违规的 markdown 报告 | [smallnest/goal-workflow](https://github.com/smallnest/goal-workflow) | ❌ |
 | `refactor` | 按 Martin Fowler 的重构目录改善代码，处理坏味道、提炼函数、简化条件，不改变行为 | [smallnest/goal-workflow](https://github.com/smallnest/goal-workflow) | ❌ |
@@ -107,7 +106,6 @@
 | `apple-design` | Apple 式界面设计与流体动效的 Web 实现，手势、弹簧动画、材质层次、排版与减弱动效 | [emilkowalski/skills](https://github.com/emilkowalski/skills) | ❌ |
 | `emil-design-eng` | Emil Kowalski 的 UI 打磨理念，组件设计、动画取舍与让软件手感更好的细节 | [emilkowalski/skills](https://github.com/emilkowalski/skills) | ❌ |
 | `show-me` | 把当前话题讲成图。按内容挑最小够用的形式，伪代码、diff 草图、mermaid 或单页 HTML | [humanlayer/skills](https://github.com/humanlayer/skills) | ❌ |
-| `answer-me-with-html` | 把回答转成一页可视化 HTML 讲解，适合解释原理、对比、排障与步骤。模型写 Markdown 草稿，自带 CLI 生成页面 | [qingyuna/answer-me-with-html](https://github.com/qingyuna/answer-me-with-html) | ❌ |
 | `publish-site` | Vantage 站点报告发布 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
 | `optimize-docs-readability` | 长文可读性优化 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
 | `write-work-summary` | 撰写、改写或审阅季度与阶段工作总结，把零散记录整理成主题成果并与已有 OKR 对应 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
@@ -118,12 +116,6 @@
 |---|---|---|:---:|
 | `clarify-thought` | 命题分解与决策澄清 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
 | `clarify-life-direction` | 人生方向澄清 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
-
-### Skill 管理自身
-
-| Skill | 用途 | 源仓库 | `third_party/` 收录 |
-|---|---|---|:---:|
-| `find-skills` | 发现与安装 skill，响应「有没有能做 X 的 skill」类提问 | [vercel-labs/skills](https://github.com/vercel-labs/skills) | ❌ |
 
 ### 其他
 
@@ -213,7 +205,6 @@
 | 源仓库 | 涉及 skill |
 |---|---|
 | [ego lite](https://lite.ego.app/)（应用内置，无公开仓库） | `ego-browser` |
-| [vercel-labs/skills](https://github.com/vercel-labs/skills) | `find-skills` |
 | [icebear0828/notebooklm-client](https://github.com/icebear0828/notebooklm-client) | `notecraft` |
 | [crazynomad/skills](https://github.com/crazynomad/skills) | `youtube-downloader` |
 | [blader/humanizer](https://github.com/blader/humanizer) | `humanizer` |
@@ -221,14 +212,12 @@
 | [alchaincyf/huashu-design](https://github.com/alchaincyf/huashu-design) | `huashu-design` |
 | [joeseesun/qiaomu-goal-meta-skill](https://github.com/joeseesun/qiaomu-goal-meta-skill) | `qiaomu-goal-meta-skill` |
 | [ailabs-393/ai-labs-claude-skills](https://github.com/ailabs-393/ai-labs-claude-skills) | `codebase-documenter` |
-| [jeffallan/claude-skills](https://github.com/jeffallan/claude-skills) | `spec-miner` |
 | [smallnest/goal-workflow](https://github.com/smallnest/goal-workflow) | `smell`、`refactor` |
 | [humanlayer/skills](https://github.com/humanlayer/skills) | `show-me` |
 | [emilkowalski/skills](https://github.com/emilkowalski/skills) | `apple-design`、`emil-design-eng` |
 | [Fenng/Tech-Doc-Style-Chinese](https://github.com/Fenng/Tech-Doc-Style-Chinese) | `tech-doc-style-chinese` |
 | [alchaincyf/huashu-art-motion](https://github.com/alchaincyf/huashu-art-motion) | `huashu-art-motion` |
 | [morluto/rea](https://github.com/morluto/rea) | `reverse-engineer-anything` |
-| [qingyuna/answer-me-with-html](https://github.com/qingyuna/answer-me-with-html) | `answer-me-with-html` |
 
 ### 拉取与更新
 

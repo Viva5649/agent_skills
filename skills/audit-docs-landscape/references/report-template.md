@@ -28,7 +28,7 @@ how soon. Mark unsupported Reader/Purpose judgments as undetermined.
 - Gap: <missing documentation or specific navigation problem>
 - Code evidence: <concrete path or artifact creating the need>
 - Who gets stuck, and when: <Reader and triggering moment>
-- Owner: <codebase-documenter / domain-modeling / spec-miner>
+- Owner: <codebase-documenter / mattpocock-domain-modeling>
 
 ## Probe coverage
 

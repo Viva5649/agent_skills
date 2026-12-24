@@ -137,7 +137,7 @@ Every finding has four fields:
 | Gap | The missing documentation, or the specific navigation problem |
 | Code evidence | The concrete path or artifact that creates the need. **No evidence, no finding** |
 | Who gets stuck, and when | A named Reader and a triggering moment — a newcomer's first day, release night, the middle of an incident |
-| Owner | `codebase-documenter` to write it, `domain-modeling` to record it as an ADR, or `spec-miner` to reverse-engineer it from code |
+| Owner | `codebase-documenter` to write it, or `mattpocock-domain-modeling` to record it as an ADR |
 
 **Order findings** by who gets stuck and how soon. Unlike a readability review, the fix
 here is expensive — writing a document costs real time — so the user needs to know what
@@ -179,9 +179,8 @@ Do not do these; they belong to skills the user already has:
 | Not this skill | Owner |
 | --- | --- |
 | Checking whether existing documentation still matches what the code does | `neat-freak` |
-| Reverse-engineering specs, dependency maps, or API documentation from code | `spec-miner` |
-| Writing any documentation, including the gaps this skill reports | `codebase-documenter` |
-| Establishing the domain glossary or writing an ADR | `domain-modeling` |
+| Writing any documentation, including the gaps this skill reports and specs, dependency maps, or API documentation derived from code | `codebase-documenter` |
+| Establishing the domain glossary or writing an ADR | `mattpocock-domain-modeling` |
 | Reviewing whether one existing document is readable | `optimize-docs-readability` |
 
 ## Stop conditions
