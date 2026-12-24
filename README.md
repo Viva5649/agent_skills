@@ -5,9 +5,9 @@
 本文档记录本机（macOS）当前的 skill 全貌，分三层：仓库自建、全局安装、项目级。全局安装的 skill 由 [`skillctl`](#六用-skillctl-管理全局-skill) 按仓库根目录的 `skills.json` 安装，来源仓库以它为准。
 
 - 自建 skill：19 个（`skills/`）
-- 全局安装：71 个（`~/.agents/skills/`，`~/.claude/skills/` 和 `~/.gemini/config/skills/` 下是指向它的软链接）
-- 项目级：6 个（`personal_ai_infrastructure/.claude/skills/`）
-- 外部聚合：7 个仓库，共 200 个 skill（`third_party/`）
+- 全局安装：65 个（`~/.agents/skills/`，`~/.claude/skills/` 和 `~/.gemini/config/skills/` 下是指向它的软链接）
+- 项目级：9 个（`personal_ai_infrastructure/.claude/skills/`）
+- 外部聚合：6 个仓库，共 139 个 skill（`third_party/`）
 - 规则文件：3 份（`rules/`），跨机器共用，见「七」
 
 ---
@@ -103,8 +103,6 @@
 | `guizang-ppt-skill` | 横向翻页网页 PPT（单 HTML），含 WebGL 背景与演讲者视图，两种风格 | [op7418/guizang-ppt-skill](https://github.com/op7418/guizang-ppt-skill) | ❌ |
 | `huashu-design` | HTML 高保真原型、幻灯片、动画、可视化，新设计强制先出三稿供选 | [alchaincyf/huashu-design](https://github.com/alchaincyf/huashu-design) | ❌ |
 | `huashu-art-motion` | 艺术与视频动画。拆解复刻动画，用代码生成 36 种艺术风格并让画活起来，含 9 种解说动画语法与口播整片参考代码 | [alchaincyf/huashu-art-motion](https://github.com/alchaincyf/huashu-art-motion) | ❌ |
-| `baoyu-article-illustrator` | 文章配图。分析结构定位需要插图的位置，按类型 × 风格 × 配色三维生成 | [JimLiu/baoyu-skills](https://github.com/JimLiu/baoyu-skills) | ✅ |
-| `baoyu-cover-image` | 文章封面图。类型、配色、渲染、文字、情绪五维组合，支持 2.35:1 / 16:9 / 1:1 | [JimLiu/baoyu-skills](https://github.com/JimLiu/baoyu-skills) | ✅ |
 | `apple-design` | Apple 式界面设计与流体动效的 Web 实现，手势、弹簧动画、材质层次、排版与减弱动效 | [emilkowalski/skills](https://github.com/emilkowalski/skills) | ❌ |
 | `emil-design-eng` | Emil Kowalski 的 UI 打磨理念，组件设计、动画取舍与让软件手感更好的细节 | [emilkowalski/skills](https://github.com/emilkowalski/skills) | ❌ |
 | `show-me` | 把当前话题讲成图。按内容挑最小够用的形式，伪代码、diff 草图、mermaid 或单页 HTML | [humanlayer/skills](https://github.com/humanlayer/skills) | ❌ |
@@ -125,17 +123,6 @@
 |---|---|---|:---:|
 | `send-email` | SMTP 发信 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
 | `write-okr` | 整理可验收的 OKR | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
-
-### gstack（选择性安装）
-
-| Skill | 用途 | 源仓库 | `third_party/` 收录 |
-|---|---|---|:---:|
-| `gstack` | gstack skill 套件的路由入口 | [garrytan/gstack](https://github.com/garrytan/gstack) | ✅ |
-| `gstack-office-hours` | YC Office Hours 两种模式，帮你想清楚一个东西值不值得做 | [garrytan/gstack](https://github.com/garrytan/gstack) | ✅ |
-| `gstack-plan-ceo-review` | CEO / 创始人视角的方案评审，推动放大格局与重新审视范围 | [garrytan/gstack](https://github.com/garrytan/gstack) | ✅ |
-| `gstack-plan-eng-review` | 工程经理视角的方案评审，在功能动工前锁定架构、数据流、图表、边界情况、测试覆盖与性能 | [garrytan/gstack](https://github.com/garrytan/gstack) | ✅ |
-
-> 上游共 61 个 skill，这里只装了需要的几个，装法见「六」的 gstack 小节。
 
 ### mattpocock（选择性安装）
 
@@ -171,7 +158,7 @@
 
 ## 三、项目级 skill（`personal_ai_infrastructure/.claude/skills/`）
 
-仅在 personal_ai_infrastructure 仓库内生效。目前只保留自建 skill，外部来源的已全部下放到全局安装或移除。
+仅在 personal_ai_infrastructure 仓库内生效。正文全部自建。其中三个 `gstack-` 开头的是入口，检查本机 gstack 源码后读取上游原文执行，源码的安装和升级由该仓库的 `00-工具与效率/外部Skill同步/` 负责，不归 skillctl 管。
 
 这一层同时镜像在同仓库的 `.agents/skills/`，两份内容必须逐字节一致（该仓库的 FATAL-008）。镜像靠人工维护，改一份忘了改另一份不会有任何提示，所以 `run-maintenance` 每天会跑一次 `diff` 校验，发现漂移只报告不自动修复，同步方向由本人决定。
 
@@ -183,6 +170,9 @@
 | `research-purchase` | 购物决策调研。200 元以上不熟悉品类，B 站横评加图文源交叉验证，输出候选对比与推荐 |
 | `transcribe-video` | 视频音频转文字。优先取现有字幕，回落 yt-dlp 抽音频加 mlx-whisper 转写 |
 | `run-maintenance` | 仓库定时维护。每日简报、任务归档、每周内容数据、每月投资纪律检查、双份同步校验 |
+| `gstack-office-hours` | gstack 入口。用 YC Office Hours 追问，判断一个想法值不值得做 |
+| `gstack-plan-ceo-review` | gstack 入口。从 CEO / 创始人视角评审方案的目标与范围 |
+| `gstack-plan-eng-review` | gstack 入口。动工前从工程经理视角评审架构、数据流、边界情况与测试 |
 
 全部为自建，源仓库均为 [Viva5649/personal_ai_infrastructure](https://github.com/Viva5649/personal_ai_infrastructure)，不在本仓库聚合范围内。
 
@@ -194,7 +184,6 @@
 |---|---|---:|---|
 | `mattpocock-skills` | [mattpocock/skills](https://github.com/mattpocock/skills) | 37 | TypeScript 工程实践，TDD、领域建模、代码评审、架构改进 |
 | `superpowers` | [obra/superpowers](https://github.com/obra/superpowers) | 14 | 系统化调试、TDD、并行 agent 调度、worktree 工作流 |
-| `gstack` | [garrytan/gstack](https://github.com/garrytan/gstack) | 61 | 全栈开发流水线，规划、评审、QA、iOS、部署、eval |
 | `compound-engineering` | [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) | 40 | `ce-*` 复利工程系列，从 brainstorm 到 ship 的完整闭环 |
 | `khazix-skills` | [KKKKhazix/khazix-skills](https://github.com/KKKKhazix/khazix-skills) | 6 | 卡兹克写作、横纵分析、AIHOT 资讯 |
 | `baoyu-skills` | [JimLiu/baoyu-skills](https://github.com/JimLiu/baoyu-skills) | 22 | 宝玉系列，翻译、配图、信息图、多平台发布 |
@@ -231,7 +220,7 @@ git submodule update --init --recursive
 git submodule update --remote --merge
 ```
 
-> 其中 5 个仓库带 `package.json`（gstack、compound-engineering、baoyu-skills、mattpocock-skills 使用 bun 或 npm）。仅在需要运行这些仓库自身的脚本时才需安装依赖，日常读取 skill 不需要。
+> 其中 4 个仓库带 `package.json`（compound-engineering、baoyu-skills、mattpocock-skills 使用 bun 或 npm）。仅在需要运行这些仓库自身的脚本时才需安装依赖，日常读取 skill 不需要。
 
 ---
 
@@ -403,30 +392,6 @@ git diff -- skills.json
 第二条命令没有输出，说明副机的改动已经全部进了主力机。
 
 同一个文件 merge 两次，第二次会显示 `Nothing to merge`；拷来的文件比主力机旧也没关系，较新的记录不会被覆盖。
-
-### gstack 安装
-
-gstack 的 SKILL.md 把 `~/.claude/skills/gstack/bin/...`、`ETHOS.md` 等写成了绝对路径，所以它的路由入口用链接安装：`~/.agents/skills/gstack` 直接软链到 gstack 的仓库副本。选用的几个 skill 加 `gstack-` 前缀复制安装：
-
-```bash
-skillctl add garrytan/gstack --skill . --link
-```
-
-```bash
-skillctl add garrytan/gstack --skill office-hours,plan-ceo-review,plan-eng-review --prefix gstack-
-```
-
-| 全局名 | 上游目录 |
-|---|---|
-| `gstack` | 仓库根目录（链接安装） |
-| `gstack-office-hours` | `office-hours/` |
-| `gstack-plan-ceo-review` | `plan-ceo-review/` |
-| `gstack-plan-eng-review` | `plan-eng-review/` |
-
-- 升级用 `skillctl update garrytan/gstack`，不用 gstack 自带的 `/gstack-upgrade`。
-- 链接安装的入口直接指向仓库副本，没有标记文件。仓库副本里已跟踪的文件被改过时，sync 和 update 都不切换版本，只报告，要升级得先还原这些改动。
-- `office-hours` 会用到 `browse/dist/browse` 二进制（需 `bun run build`），未编译时代码内有存在性判断和 fallback，只影响网页浏览部分。
-- 不要在仓库副本里执行官方 `./setup`，它会一次装上全部 61 个 skill。
 
 ## 七、规则文件（`rules/`）
 

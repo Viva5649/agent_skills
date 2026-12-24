@@ -4,9 +4,6 @@
 [submodule "third_party/superpowers"]
 	path = third_party/superpowers
 	url = https://github.com/obra/superpowers
-[submodule "third_party/gstack"]
-	path = third_party/gstack
-	url = https://github.com/garrytan/gstack
 [submodule "third_party/compound-engineering"]
 	path = third_party/compound-engineering
 	url = https://github.com/EveryInc/compound-engineering-plugin

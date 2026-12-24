@@ -120,13 +120,13 @@
     },
     "JimLiu/baoyu-skills:skills/baoyu-article-illustrator": {
       "name": "baoyu-article-illustrator",
-      "state": "present",
-      "updated_at": "2026-09-28T23:34:38+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T00:12:35+08:00"
     },
     "JimLiu/baoyu-skills:skills/baoyu-cover-image": {
       "name": "baoyu-cover-image",
-      "state": "present",
-      "updated_at": "2026-09-28T23:34:38+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T00:12:25+08:00"
     },
     "KKKKhazix/khazix-skills:aihot": {
       "name": "aihot",
@@ -291,23 +291,23 @@
     "garrytan/gstack:.": {
       "link": true,
       "name": "gstack",
-      "state": "present",
-      "updated_at": "2026-09-28T23:35:19+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T00:12:15+08:00"
     },
     "garrytan/gstack:office-hours": {
       "name": "gstack-office-hours",
-      "state": "present",
-      "updated_at": "2026-09-28T23:35:31+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T00:11:43+08:00"
     },
     "garrytan/gstack:plan-ceo-review": {
       "name": "gstack-plan-ceo-review",
-      "state": "present",
-      "updated_at": "2026-09-28T23:35:31+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T00:11:54+08:00"
     },
     "garrytan/gstack:plan-eng-review": {
       "name": "gstack-plan-eng-review",
-      "state": "present",
-      "updated_at": "2026-09-28T23:35:31+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T00:12:04+08:00"
     },
     "humanlayer/skills:plugins/show-me/skills/show-me": {
       "name": "show-me",
