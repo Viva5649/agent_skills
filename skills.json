@@ -17,8 +17,8 @@
       "updated_at": "2026-12-21T00:43:11+08:00"
     },
     "Viva5649/agent_skills": {
-      "commit": "990c406b9aa425cb3bcebca2e4fb19b609d19799",
-      "updated_at": "2026-12-24T09:08:18+08:00"
+      "commit": "b554bfc9119b934c7f590bbf13087a27739dc4d1",
+      "updated_at": "2026-12-24T22:49:49+08:00"
     },
     "ailabs-393/ai-labs-claude-skills": {
       "commit": "1a12bc7aadcc7b211f77a7455db454b77a71f827",
@@ -177,6 +177,11 @@
       "name": "dispatch-codex-worker",
       "state": "present",
       "updated_at": "2026-12-19T15:09:46+08:00"
+    },
+    "Viva5649/agent_skills:skills/dispatch-opencode": {
+      "name": "dispatch-opencode",
+      "state": "present",
+      "updated_at": "2026-12-24T22:50:11+08:00"
     },
     "Viva5649/agent_skills:skills/execute-tickets": {
       "name": "execute-tickets",
