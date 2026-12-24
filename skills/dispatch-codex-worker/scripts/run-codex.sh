@@ -4,6 +4,7 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 # Configurable Governance & Quota Constants
 # ---------------------------------------------------------------------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 QUOTA_HARD_STOP_REM=2            # Hard block dispatch when remaining <= 2% before reset (no bypass)
 DEFAULT_MODEL="gpt-6.2-sol"
 
@@ -43,7 +44,7 @@ Task & Path Options:
   --spec-file <file>          Compatibility alias for --task-file
   --summary-file <file>       Explicit summary output path
   --allow-external-paths      Bypass entry path guard (not recommended)
-  --allow-doc-edits           Let Codex edit .md/.html files (only when the user asks for it)
+  --allow-doc-edits           Permit in-scope .md/.html edits (only when the user asks for it)
 
 Execution & Speed Options:
   --sandbox <mode>            read-only | workspace-write | danger-full-access
@@ -55,6 +56,11 @@ Execution & Speed Options:
   --skip-git-check            Pass --skip-git-repo-check to codex exec
   --image <file>              Attach image file (repeatable)
   -h, --help                  Show this help
+
+Writable runs in Git require a change-scope block in the task contract.
+Reworks inherit task.md's scope when their contract has no scope block.
+The change guard backs up pre-run edits and reports changes after Codex exits.
+Unresolved findings or a guard failure return 4 if Codex succeeded.
 EOF
 }
 
@@ -351,22 +357,6 @@ if [[ ! -s "$TASK_FILE" ]]; then
   exit 2
 fi
 
-# Auto-register .scratch/ in host repo info/exclude when not already ignored
-if git -C "$WORKSPACE_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  if ! git -C "$WORKSPACE_ROOT" check-ignore -q ".scratch/" >/dev/null 2>&1; then
-    EXCLUDE_PATH="$(git -C "$WORKSPACE_ROOT" rev-parse --git-path info/exclude 2>/dev/null || true)"
-    if [[ -n "$EXCLUDE_PATH" ]]; then
-      if [[ "$EXCLUDE_PATH" != /* ]]; then
-        EXCLUDE_PATH="$WORKSPACE_ROOT/$EXCLUDE_PATH"
-      fi
-      mkdir -p "$(dirname "$EXCLUDE_PATH")"
-      if [[ ! -f "$EXCLUDE_PATH" ]] || ! grep -qxF ".scratch/" "$EXCLUDE_PATH"; then
-        printf "\n# dispatch-codex-worker scratch artifacts\n.scratch/\n" >> "$EXCLUDE_PATH"
-      fi
-    fi
-  fi
-fi
-
 # Resolve quota hard floor (<= 2%, no bypass), default model policy, and speed policy
 set +e
 POLICY_OUTPUT="$("$PYTHON_BIN" - "$SPEED_TIER" "$MODEL" "$DEFAULT_MODEL" "$QUOTA_HARD_STOP_REM" <<'PY'
@@ -509,80 +499,12 @@ SPEED_LOG="$(printf '%s\n' "$POLICY_OUTPUT" | sed -n '2p')"
 RESOLVED_MODEL="$(printf '%s\n' "$POLICY_OUTPUT" | sed -n '3p')"
 MODEL_LOG="$(printf '%s\n' "$POLICY_OUTPUT" | sed -n '4p')"
 
-# ---------------------------------------------------------------------------
-# Doc edit gate: Codex must not touch .md/.html files. The rule is appended to
-# the prompt, and files are compared before/after the run (exit code 4).
-# ---------------------------------------------------------------------------
-DOC_GATE=1
-if [[ "$ALLOW_DOC_EDITS" -eq 1 || "$SANDBOX" == "read-only" ]]; then
-  DOC_GATE=0
+CHANGE_CHECK="on"
+if [[ "$SANDBOX" == "read-only" ]]; then
+  CHANGE_CHECK="off (read-only sandbox)"
+elif ! git -C "$WORKSPACE_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  CHANGE_CHECK="off (no Git repository)"
 fi
-DOC_RULE="$(cat <<'EOF'
-## Launcher Rule: No Markdown or HTML Edits (overrides any conflicting scope above)
-- Do NOT create, modify, or delete any `.md` or `.html` file. The launcher compares these files before and after your run and rejects changes.
-- Only exception: summaries, reports, and evidence this contract asks for inside Git-ignored process directories such as `.scratch/`.
-- If your code changes require `.md` or `.html` updates, list each file and the needed content under "Docs To Update" in your final response; the orchestrator agent makes those edits.
-EOF
-)"
-
-# Prints "<repo>\t<base commit>" for the workspace, the --work-dir repo, and initialized submodules.
-doc_gate_repos() {
-  local dir top base
-  {
-    printf '%s\n' "$WORKSPACE_ROOT" "$WORK_DIR"
-    while IFS= read -r dir; do
-      if [[ -n "$dir" && -e "$WORKSPACE_ROOT/$dir/.git" ]]; then
-        printf '%s\n' "$WORKSPACE_ROOT/$dir"
-      fi
-    done <<< "$SUBMODULES_LIST"
-  } | while IFS= read -r dir; do
-    top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
-    [[ -n "$top" ]] || continue
-    # Repos without commits are compared against the empty tree
-    base="$(git -C "$top" rev-parse --verify -q HEAD || git -C "$top" hash-object -t tree /dev/null)"
-    printf '%s\t%s\n' "$top" "$base"
-  done | sort -u
-}
-
-# Prints "<path>\t<sha256 or absent>" for each .md/.html file differing from the base commit.
-doc_gate_snapshot() {
-  "$PYTHON_BIN" - "$WORKSPACE_ROOT/.scratch" "$DOC_REPOS" <<'PY'
-import hashlib
-import os
-import subprocess
-import sys
-
-scratch = os.path.realpath(sys.argv[1]) + os.sep
-SPEC = ["--", ":(icase)*.md", ":(icase)*.html"]
-
-def git(repo, *args):
-    out = subprocess.run(["git", "--no-optional-locks", "-C", repo, *args, *SPEC],
-                         check=True, stdout=subprocess.PIPE).stdout
-    return [os.fsdecode(p) for p in out.split(b"\0") if p]
-
-rows = set()
-for line in sys.argv[2].splitlines():
-    repo, base = line.rsplit("\t", 1)
-    names = git(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", base)
-    names += git(repo, "ls-files", "--others", "--exclude-standard", "-z")
-    for name in names:
-        path = os.path.join(os.path.realpath(repo), name)
-        if path.startswith(scratch):
-            continue
-        state = "absent"
-        if os.path.islink(path):
-            state = "link:" + os.readlink(path)
-        elif os.path.isfile(path):
-            with open(path, "rb") as f:
-                state = hashlib.sha256(f.read()).hexdigest()
-        rows.add(path + "\t" + state)
-sys.stdout.buffer.write(os.fsencode("".join(r + "\n" for r in sorted(rows))))
-PY
-}
-
-# Create task output directories after guard and quota checks pass
-mkdir -p "$(dirname "$SUMMARY_FILE")" "$ARTIFACTS_DIR"
-rm -f "$SUMMARY_FILE"
 
 # Build codex exec arguments
 ARGS=("exec" "--cd" "$WORK_DIR" "--sandbox" "$SANDBOX" "--color" "never")
@@ -621,13 +543,7 @@ echo "[CODEX-WORKER] BuildDir: $BUILD_DIR"
 if [[ "$ALLOW_EXTERNAL_PATHS" -eq 1 ]]; then
   echo "[CODEX-WORKER] Guard   : bypassed (--allow-external-paths)"
 fi
-if [[ "$DOC_GATE" -eq 1 ]]; then
-  echo "[CODEX-WORKER] DocGate : on (.md/.html edits rejected with exit code 4)"
-elif [[ "$ALLOW_DOC_EDITS" -eq 1 ]]; then
-  echo "[CODEX-WORKER] DocGate : bypassed (--allow-doc-edits)"
-else
-  echo "[CODEX-WORKER] DocGate : off (read-only sandbox)"
-fi
+echo "[CODEX-WORKER] Changes : $CHANGE_CHECK"
 echo "------------------------------------------------------------"
 
 export CODEX_WORKSPACE_ROOT="$WORKSPACE_ROOT"
@@ -640,22 +556,65 @@ if [[ "${CODEX_DRY_RUN:-0}" == "1" ]]; then
   exit 0
 fi
 
-DOC_REPOS=""
-DOC_BEFORE=""
-if [[ "$DOC_GATE" -eq 1 ]]; then
-  DOC_REPOS="$(doc_gate_repos)"
-  if [[ -n "$DOC_REPOS" ]]; then
-    DOC_BEFORE="$(doc_gate_snapshot)"
-  else
-    echo "[CODEX-WORKER] WARNING: Not a Git repository; .md/.html changes cannot be checked after the run." >&2
+GUARD_RUN=""
+if [[ "$CHANGE_CHECK" == "on" ]]; then
+  GUARD_ARGS=(before --root "$WORKSPACE_ROOT" --contract "$TASK_FILE" --extra-repo "$WORK_DIR"
+              --label "codex/$FEATURE/${TASK_ID:-$(basename "$TASK_DIR")}")
+  if [[ "$ALLOW_DOC_EDITS" -eq 1 ]]; then
+    GUARD_ARGS+=(--allow-docs)
+  fi
+  FALLBACK="$(dirname "$TASK_FILE")/task.md"
+  if [[ -f "$FALLBACK" && ( -n "$REWORK" || "$TASK_FILE" =~ /rework-[1-9][0-9]*\.md$ ) ]]; then
+    GUARD_ARGS+=(--fallback-contract "$FALLBACK")
+  fi
+  if ! GUARD_RUN="$("$PYTHON_BIN" -B "$SCRIPT_DIR/worker_guard.py" "${GUARD_ARGS[@]}")"; then
+    exit 2
+  fi
+elif [[ "$SANDBOX" != "read-only" ]]; then
+  echo "[CODEX-WORKER] WARNING: Not a Git repository; changes cannot be checked after the run." >&2
+fi
+
+GUARD_RC=0
+finish_changes() {
+  if [[ -n "$GUARD_RUN" ]]; then
+    "$PYTHON_BIN" -B "$SCRIPT_DIR/worker_guard.py" after --run "$GUARD_RUN" || GUARD_RC=$?
+    if [[ "$GUARD_RC" -ne 0 && "$GUARD_RC" -ne 4 ]]; then
+      echo "[CODEX-WORKER] Change guard failed (exit $GUARD_RC). Run directory: $GUARD_RUN" >&2
+    fi
+    GUARD_RUN=""
+  fi
+}
+if [[ -n "$GUARD_RUN" ]]; then
+  trap finish_changes EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+fi
+
+# Auto-register .scratch/ in host repo info/exclude when not already ignored
+if git -C "$WORKSPACE_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if ! git -C "$WORKSPACE_ROOT" check-ignore -q ".scratch/" >/dev/null 2>&1; then
+    EXCLUDE_PATH="$(git -C "$WORKSPACE_ROOT" rev-parse --git-path info/exclude 2>/dev/null || true)"
+    if [[ -n "$EXCLUDE_PATH" ]]; then
+      if [[ "$EXCLUDE_PATH" != /* ]]; then
+        EXCLUDE_PATH="$WORKSPACE_ROOT/$EXCLUDE_PATH"
+      fi
+      mkdir -p "$(dirname "$EXCLUDE_PATH")"
+      if [[ ! -f "$EXCLUDE_PATH" ]] || ! grep -qxF ".scratch/" "$EXCLUDE_PATH"; then
+        printf "\n# dispatch-codex-worker scratch artifacts\n.scratch/\n" >> "$EXCLUDE_PATH"
+      fi
+    fi
   fi
 fi
+
+mkdir -p "$(dirname "$SUMMARY_FILE")" "$ARTIFACTS_DIR"
+rm -f "$SUMMARY_FILE"
 
 set +e
 (
   cd "$WORK_DIR" || exit 1
-  if [[ "$DOC_GATE" -eq 1 ]]; then
-    "$CODEX_BIN" "${ARGS[@]}" < <(cat "$TASK_FILE"; printf '\n\n%s\n' "$DOC_RULE")
+  if [[ -n "$GUARD_RUN" ]]; then
+    "$CODEX_BIN" "${ARGS[@]}" < <(cat "$TASK_FILE"; printf '\n\n'; cat "$GUARD_RUN/rules.md")
   else
     "$CODEX_BIN" "${ARGS[@]}" < "$TASK_FILE"
   fi
@@ -664,17 +623,9 @@ CODEX_RC=$?
 set -e
 
 echo "------------------------------------------------------------"
-DOC_CHANGED=""
-if [[ -n "$DOC_REPOS" ]]; then
-  DOC_AFTER="$(doc_gate_snapshot)"
-  DOC_CHANGED="$(LC_ALL=C comm -3 <(printf '%s\n' "$DOC_BEFORE" | LC_ALL=C sort) <(printf '%s\n' "$DOC_AFTER" | LC_ALL=C sort) \
-    | awk -F'\t' '{ p = ($1 == "" ? $2 : $1); if (p != "") print p }' | LC_ALL=C sort -u)"
-  if [[ -n "$DOC_CHANGED" ]]; then
-    echo "[CODEX-WORKER] Doc edit gate: .md/.html files changed during this run:" >&2
-    printf '%s\n' "$DOC_CHANGED" | sed 's/^/  - /' >&2
-    echo "[CODEX-WORKER] The orchestrator agent must review these files; edits made by the user meanwhile are listed too." >&2
-  fi
-fi
+trap '' HUP INT TERM
+finish_changes
+trap - EXIT HUP INT TERM
 if [[ "$CODEX_RC" -ne 0 ]]; then
   echo "[CODEX-WORKER] Codex exited with non-zero code: $CODEX_RC" >&2
   exit "$CODEX_RC"
@@ -689,6 +640,6 @@ else
     printf '%s\n' "$TMP_REFS" >&2
   fi
 fi
-if [[ -n "$DOC_CHANGED" ]]; then
+if [[ "$GUARD_RC" -ne 0 ]]; then
   exit 4
 fi

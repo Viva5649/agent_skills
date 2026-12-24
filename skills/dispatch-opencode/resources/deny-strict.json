@@ -1,0 +1,8 @@
+{
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "deny" },
+    { "action": "external_directory", "resource": "*", "effect": "deny" },
+    { "action": "edit", "resource": "*", "effect": "deny" },
+    { "action": "edit", "resource": ".scratch/*", "effect": "allow" }
+  ]
+}

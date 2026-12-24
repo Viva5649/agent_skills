@@ -6,10 +6,15 @@
 ## 2. Scope & File Boundaries
 - **Files to Create / Modify**:
   - `path/to/target_file` — purpose of changes
+- **Allowed Changes** (checked by the launcher; keep in sync with the list above, add `may-shrink` or `may-delete` after a path only when the task removes content):
+  ```change-scope
+  path/to/target_file
+  tests/**
+  ```
 - **Read-Only Reference Files** (inspect for types/conventions, do NOT modify):
   - `path/to/reference_file`
 - **Strict Constraints (Forbidden Actions)**:
-  - Do NOT modify files outside the allowed scope above unless strictly required for compilation (if so, document why in your summary).
+  - Do NOT modify files outside the allowed scope above. If the task cannot be completed without one, stop and explain it in your summary.
   - Do NOT run `git commit`, `git push`, `git reset --hard`, or `git checkout --`. Leave all edits unstaged in the working tree for architectural review.
 
 ## 3. Artifacts & Directory Boundaries

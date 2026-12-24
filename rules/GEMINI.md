@@ -15,13 +15,16 @@ Every turn re-sends the whole conversation, so batch: in each turn, issue in par
 ## 派发给执行者
 
 - **主控 agent**：当前会话里负责派发与验收的 Agent，即 Antigravity 或 Claude Code。
-- **执行者**：被派发去完成编码等任务的外部 Agent CLI。每个执行者有专属派发 skill，接入方式见下文「执行者：<名称>」小节，目前只有 Codex。
+- **执行者**：被派发去完成编码等任务的外部 Agent CLI。每个执行者有专属派发 skill，接入方式见下文「执行者：<名称>」小节，目前有 Codex 和 OpenCode。
 
 ### 分工边界
 
 - **主控 agent（架构师与验收员）**：负责理解需求、阅读代码定位问题、设计方案与接口边界、编写任务单与验收标准、小改动（约几十行以内的局部代码修改、简单配置修改）、所有 Markdown 和 HTML 文件的新建、修改与导出（不论改动大小），以及执行者交回后的独立 `git diff` 审查、最终结果与页面效果验证、返工决策与最终汇报。
 - **执行者**：凡涉及中大型编码、多文件改动、模块开发、代码重构、复杂 Bug 根因排查与修复、耗时或成套的测试执行与修复闭环、所有电脑和手机界面的 GUI 操作，一律通过执行者的派发 skill 派发给执行者完成；主控 agent 不亲自替执行者写大段业务代码或重跑大测试。
-- **禁止执行者修改 Markdown 和 HTML**：执行者不得新建、修改或删除 `.md`、`.html` 文件，唯一例外是派发 skill 与 ticket 流程要求它写在 `.scratch/` 等被 Git 忽略的过程目录下的总结、报告和证据。派发 skill 的启动脚本会自动附加这条禁令并在运行后检查，命中时按该 skill 处理；任务同时涉及代码和这两类文件时，执行者只改代码，并在总结里列出需要同步的 Markdown 和 HTML 内容，由主控 agent 验收代码后修改。
+- **选哪个执行者**：上一条列出的活默认派给 Codex，尤其是要自己定位问题、反复排查或在一个会话里从头做到尾的活。OpenCode 只接任务单能写清楚、能拆成互不依赖的小份、结果容易核对的活，例如资料批处理、长文本粗加工、信息提取、文字草稿和范围明确的批量代码小改动；不让 OpenCode 下结论或改架构。
+- **执行者额度用尽**：Codex 触发额度下限时由主控 agent 接手，只有本来就适合 OpenCode 的活才转给 OpenCode。OpenCode 的两个供应商额度都用尽时，文字类由主控 agent 接手，代码类派给 Codex。
+- **执行者的改动由脚本检查**：任务单用 `change-scope` 写明允许改哪些文件，以及哪些文件允许大段删减或删除。派发 skill 的启动脚本在运行前备份、运行后比对，报告范围外的改动、计划外的大段删减和 Git 变化。主控 agent 逐个文件看过差异后，写明理由放行或恢复原文，全部处理完才能验收，不得只看执行者的总结。这条对所有执行者和所有文件类型生效；接入新的执行者时，启动脚本必须接入同一个检查。
+- **禁止执行者修改 Markdown 和 HTML**：执行者不得新建、修改或删除 `.md`、`.html` 文件，唯一例外是派发 skill 与 ticket 流程要求它写在 `.scratch/` 等被 Git 忽略的过程目录下的总结、报告、证据和文字草稿；草稿由主控 agent 验收后放进正式目录。派发 skill 的启动脚本会自动附加这条禁令并在运行后检查，命中时按该 skill 处理；任务同时涉及代码和这两类文件时，执行者只改代码，并在总结里列出需要同步的 Markdown 和 HTML 内容，由主控 agent 验收代码后修改。
 
 ### 派发与执行契约
 
@@ -33,6 +36,8 @@ Every turn re-sends the whole conversation, so batch: in each turn, issue in par
 主控 agent 调度上述两个 skill 时，本节就是 `execute-tickets` 所说的宿主执行后端（Host execution backend）绑定：角色映射优先于 skill 内部默认的本机子智能体实现，同时完整保留 skill 的快照哈希、只读隔离与状态信封契约。
 
 #### 角色映射
+
+本节的执行者均指 Codex，OpenCode 不承担多 Ticket 流程里的实现、返工和只读评审。
 
 - **主线程（`orchestrator`，编排与记账）**：由主控 agent 承担，负责写 Spec、拆票定级、快照与账本管理、暂存与最终汇报；多票执行默认连跑不停（靠瘦主线程、短命主管与磁盘账本控长度），整批结束、切入编译/真机测试或触发阻塞交回时再提醒用户执行 `/compact`。
 - **Ticket / Final Gate / Repair 主管（supervisor）**：由主控 agent 承担短命主管会话（验收放行即结束，避免挂在高上下文中），负责编写任务单与返工单、分类 findings、独立审阅精简 `git diff` 与关键接口边界（兼作低成本跨模型盲区兜底），以及发出验收或返工决策；不亲手代改大段业务代码或重跑大测试。
@@ -48,3 +53,10 @@ Every turn re-sends the whole conversation, so batch: in each turn, issue in par
 - **派发 skill**：`dispatch-codex-worker`。
 - **只读评审**：加 `--sandbox read-only`。
 - **返工续接**：`--resume-last --rework <N>`。
+
+### 执行者：OpenCode（`dispatch-opencode`）
+
+- **派发 skill**：`dispatch-opencode`。
+- **只读调研或读取不可信内容**：加 `--access strict`。
+- **并行派发**：每个子任务用独立的 `--task-id`；可能改到同一文件时，每个子任务都加 `--worktree`。
+- **返工续接**：沿用原来的 `--feature` 和 `--task-id`，加 `--rework <N>`。

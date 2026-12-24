@@ -13,8 +13,9 @@ When this skill is active, operate strictly in an **Architect + Worker + Reviewe
 - **Codex CLI's Role (`codex exec`)**: Sandboxed Implementation / Research Worker executing inside the workspace.
 - **Dispatch Decision**: This skill governs tasks you have decided to delegate. Whether a task is delegated is decided by the host's routing rules (for example, project rules that let the orchestrator agent make small local edits directly); a task you handle directly under those rules does not activate this skill.
 - **Hard Boundary**: From dispatch until the Stage 5 verdict closes the task (review passes, or you halt after 2 rework rounds), do **NOT** modify the business source or test files in its scope with your own file-editing tools. After the task closes, later edits to those files follow the host's routing rules again. You only author task specification files inside `<workspace-root>/.scratch/<feature-slug>/codex/<task-id>/` (default feature: `_adhoc`, and initialize Git if the user asks). All production/test code changes for the dispatched task must be performed by Codex CLI and verified by you; review findings go back to Codex through Stage 5 rework — **with one exception**: if the launcher blocks dispatch with exit code `3` because remaining Codex quota is `<= 2%`, take over and complete the task directly without interrupting the user.
-- **Markdown and HTML Are Yours**: Codex must not create, modify, or delete `.md` or `.html` files. Keep them out of the `task.md` scope and edit them yourself after the code passes review, using the "Docs To Update" list in `summary.md`. The launcher appends this rule to every task and rework prompt and checks it after the run (exit code `4`, handled in Stage 4). Pass `--allow-doc-edits` (`-AllowDocEdits`) only when the user explicitly asks Codex to edit these files in the current conversation.
-- **Out-of-Scope Edits**: If Codex changed other files outside the `task.md` scope, send the revert back to Codex through Stage 5 rework instead of reverting them yourself; your own revert can overwrite the user's pre-existing uncommitted changes recorded in the pre-flight `git status`.
+- **Markdown and HTML Are Yours**: Codex must not create, modify, or delete `.md` or `.html` files. Keep them out of the `task.md` scope and edit them yourself after the code passes review, using the "Docs To Update" list in `summary.md`. Pass `--allow-doc-edits` (`-AllowDocEdits`) only when the user explicitly asks Codex to edit these files in the current conversation; the files must then also be listed in `change-scope`.
+- **Changes Are Checked by a Script**: On macOS / Linux the launcher backs up the workspace before the run and compares it afterwards (`scripts/worker_guard.py`). Changes outside the contract's `change-scope`, large unplanned deletions, `.md`/`.html` edits, and Git changes end in exit code `4`, handled in Stage 4. `run-codex.ps1` only checks `.md`/`.html` files, so on Windows compare the diff with the scope yourself.
+- **Out-of-Scope Edits**: If Codex changed files outside the `task.md` scope, use the guard's `restore`, which returns the exact pre-run version, or send the revert back to Codex through Stage 5 rework. Do not revert them by hand or with Git; that can overwrite the user's pre-existing uncommitted changes.
 
 ---
 
@@ -78,7 +79,15 @@ By default, launchers run with `--model gpt-6.2-sol` (`-Model gpt-6.2-sol`), `--
    - Bug investigation & fix: [bugfix-task.md](./resources/bugfix-task.md)
    - Read-only exploration / second opinion: [research-task.md](./resources/research-task.md)
 2. Write the filled contract to `<workspace-root>/.scratch/<feature-slug>/codex/<task-id>/task.md` (default feature: `_adhoc`, e.g. `.scratch/_adhoc/codex/001-auth-middleware/task.md`).
-3. Keep the strict boundaries forbidding `git commit`, `git push`, `git reset --hard`, `git checkout --`, touching `.codex-tasks/`, writing `.scratch/` inside submodules, or linking `/tmp/` in `summary.md`.
+3. Fill in the `change-scope` block; the launcher refuses a writable run without one (exit code `2`):
+   ```change-scope
+   src/auth.py
+   tests/**
+   src/legacy.py may-shrink
+   src/old.py may-delete
+   ```
+   One path or glob per line, relative to `<workspace-root>` (`*` stays within a directory, `**` crosses directories, a trailing `/` means everything below). `may-shrink` allows large deletions inside a file, `may-delete` allows removing it. List only what the task needs, and grant a flag only when the task really asks for that removal. A rework inherits this block unless `rework-<N>.md` has its own.
+4. Keep the strict boundaries forbidding `git commit`, `git push`, `git reset --hard`, `git checkout --`, touching `.codex-tasks/`, writing `.scratch/` inside submodules, or linking `/tmp/` in `summary.md`.
 
 ### Stage 3: SPAWN (Dispatch to Local Codex CLI)
 Resolve `<skill-dir>` as the directory containing this `SKILL.md` file, then invoke the launcher matching the host OS:
@@ -111,7 +120,7 @@ Flags supported by `run-codex.ps1` (and `--kebab-case` equivalents in `run-codex
 - `-Rework <N>` (`--rework <N>`): Switches auto-assembled paths to `rework-<N>.md` and `rework-<N>-summary.md`.
 - `-WorkspaceRoot "<dir>"` (`--workspace-root`): Overrides top-level `.scratch/` host directory (otherwise ascended automatically from `-WorkDir`).
 - `-TaskFile "<file>"` (`--task-file`, alias `--spec-file`) & `-SummaryFile "<file>"` (`--summary-file`): Explicit paths; guarded against `/tmp/`, `.codex-tasks/`, submodules, and outside-`.scratch/` paths unless `-AllowExternalPaths` (`--allow-external-paths`) is set.
-- `-AllowDocEdits` (`--allow-doc-edits`): Turns off the `.md`/`.html` edit gate (user request only). The gate is also off under `read-only`, and covers files Git does not ignore.
+- `-AllowDocEdits` (`--allow-doc-edits`): Permits `.md`/`.html` edits (user request only). With `run-codex.sh` they still have to be in `change-scope` and pass the deletion check. The check is off under `read-only`, and never covers files Git ignores.
 - `-SpeedTier "<tier>"` (`--speed-tier`): `default` (default) | `fast` | `ultrafast` | `auto` (`auto` maps to `default`; `fast` and `ultrafast` are manual-only).
 - `-WorkMode "<mode>"` (`--work-mode`): Compatibility flag (ignored under default-only speed policy).
 - `-Sandbox "<mode>"` (`--sandbox`): Defaults to `danger-full-access` (`read-only`, `workspace-write`, `danger-full-access`).
@@ -124,7 +133,18 @@ Flags supported by `run-codex.ps1` (and `--kebab-case` equivalents in `run-codex
 Launchers export `CODEX_WORKSPACE_ROOT`, `CODEX_TASK_DIR`, `CODEX_ARTIFACTS_DIR`, and `CODEX_BUILD_DIR` into the `codex` process, and warn after execution if `summary.md` references any `/tmp/` paths.
 
 ### Stage 4: REVIEW (Strict Independent Acceptance)
-**If the launcher exited with code `4`**, `.md`/`.html` files changed during the run; stderr lists them. Read each file's diff before continuing. Undo or rewrite Codex's edits yourself with targeted edits, never `git checkout --` or `git restore`, which would also discard the user's uncommitted changes. Leave edits made by the user or another process alone. This does not count as a rework round; then continue with the checks below.
+**If the launcher exited with code `4`**, the change report above the final lines lists every finding. This gate exists because workers have silently cut large parts of existing files and a quick look at the summary missed it, so settle each finding on its own:
+
+1. Read that file's part of `changes.diff` (path in the report). It holds only what changed during the run, without the user's earlier uncommitted edits.
+2. Decide per file:
+   - **Intended by the task**: run the printed `accept` command with a reason that names what was removed or changed and why the task needs it.
+   - **Unwanted, and nothing in the file is worth keeping**: run `restore`. It puts back the exact pre-run version, including uncommitted edits, and keeps the current version under `replaced/` in the run directory.
+   - **Partly wanted**: list the wrong part in the rework file (Stage 5). For `.md`/`.html`, repair it yourself with targeted edits, then `accept`.
+   - **Made by the user or another process** meanwhile: leave the file alone and `accept` with that reason.
+   - **Git state changed**: stop and tell the user; undoing it needs their approval.
+3. The task is not done until `python3 "<skill-dir>/scripts/worker_guard.py" status --run "<run-dir>"` reports no unresolved findings. Tell the user about every restored file and every accepted deletion.
+
+Never use `git checkout --` or `git restore` here; they also discard the user's uncommitted changes. If the report says the guard itself failed, treat nothing as checked and compare the full diff with the scope yourself. Settling findings does not count as a rework round. Then continue with the checks below.
 
 **Never trust Codex's summary at face value.** Perform all three checks yourself (in Standard Sandbox Mode):
 
@@ -133,7 +153,8 @@ Launchers export `CODEX_WORKSPACE_ROOT`, `CODEX_TASK_DIR`, `CODEX_ARTIFACTS_DIR`
    - Run `git status --short` (in host repo and any touched submodules) to check for untracked files or unexpected deletions.
    - Run `git diff` (and read new untracked files) to review every changed line against your Stage 2 `task.md`:
      - Did Codex follow the exact architecture and interfaces?
-     - Did it touch any forbidden or out-of-scope files? (List them in the rework file for Codex to revert.)
+     - Did it touch any forbidden or out-of-scope files? (List them in the rework file for Codex to revert, or `restore` them.)
+     - Does every deleted line in an existing file follow from the task? The script only catches large deletions; small ones and wrong rewrites are yours to find.
      - Are error handling, types, security, and edge cases properly handled?
 3. **Run Independent Verification**: Run the project's test suite, typechecker, or linter yourself to confirm everything passes cleanly.
 

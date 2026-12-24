@@ -13,8 +13,8 @@
 ### 职责硬边界
 
 - **主控 agent（Architect & Reviewer）**：负责先期代码调研、架构与接口定型、撰写任务契约、执行独立 `git status` 与逐行 `git diff` 审查、自行运行测试验收、决定放行或返工，以及严格守护 Git 历史审批线。从派发起到第 5 阶段结案（验收放行，或 2 轮返工后仍未达标而停机）为止，主控 agent 除任务契约目录外不直接改动该任务范围内的业务源码或测试代码，审查发现的问题通过返工交回 Codex，结案后再修改这些文件按宿主规则处理；唯一例外是启动脚本因剩余额度 `<= 2%` 返回退出码 `3` 时，主控 agent 直接接手完成当前任务。
-- **Markdown 与 HTML 归主控 agent**：Codex 不新建、修改或删除 `.md`、`.html` 文件，由主控 agent 在代码验收后按 `summary.md` 的「Docs To Update」清单修改，机制见「Markdown 与 HTML 改动门禁」。
-- **范围外改动**：Codex 改动了 `task.md` 范围之外的其他文件时，同样写入返工说明由 Codex 撤回。主控 agent 不自行还原，避免覆盖用户在派发前已有的未提交改动。
+- **Markdown 与 HTML 归主控 agent**：Codex 不新建、修改或删除 `.md`、`.html` 文件，由主控 agent 在代码验收后按 `summary.md` 的「Docs To Update」清单修改，机制见「改动检查」。
+- **范围外改动**：Codex 改动了 `change-scope` 之外的文件时，主控 agent 用 `worker_guard.py restore` 恢复到运行前的内容，或写入返工说明由 Codex 撤回。不手工还原，也不用 Git 还原，避免覆盖用户在派发前已有的未提交改动。
 - **派发决策**：是否派发由宿主规则决定，例如项目规则允许主控 agent 直接完成小范围局部修改。本 Skill 只约束已决定派发的任务，主控 agent 按宿主规则直接完成的任务不启用本 Skill，也不受上述硬边界限制。
 - **Codex CLI（Worker）**：仅依赖派发时提供的任务契约与工作目录上下文执行任务，在限定文件边界内修改代码、运行自测并将非编译证据落入专属产物目录。严禁擅自执行 `git commit`、`git push`、`git reset --hard` 或 `git checkout --`。
 
@@ -63,14 +63,41 @@
 3. **兼容性的 Git 排除注册**：仅针对顶层 `WORKSPACE_ROOT` 先运行 `git check-ignore -q .scratch/`；尚未被 `.gitignore` 忽略时，通过 `git rev-parse --git-path info/exclude` 解析实际排除文件路径（同时兼容未预设 `.git/info/` 目录的主仓库与 `.git` 为指向文件的子模块/worktree），自动 `mkdir -p` 父目录并写入 `.scratch/`，避免污染被追踪的 `.gitignore`。
 4. **退出后置巡检**：Codex 正常生成总结报告后，脚本自动扫描正文是否残留 `/tmp/` 路径引用，命中时向标准错误流打印醒目告警，提醒审查员确认保留证据已落入 `artifacts/` 且无悬空链接。
 
-## Markdown 与 HTML 改动门禁
+## 改动检查
 
-只靠任务单写明禁令，漏写一次就会失效，因此由启动脚本统一执行：
+执行者可能在任务之外大段删减已有文件，而主控 agent 只看总结时容易漏掉。`scripts/worker_guard.py` 用脚本找出这类改动，对所有执行者一视同仁，也不限文件类型。`dispatch-codex-worker` 和 `dispatch-opencode` 各带一份逐字相同的副本，因为 Skill 可以单独安装；`scripts/test_worker_guard.py` 会检查两份是否一致。
 
-1. **附加禁令**：把禁止修改 `.md`、`.html` 的规则附在标准输入的任务单末尾，返工单同样附加；`task.md` 文件本身不变。
-2. **前后比对**：运行前记录各仓库的基准提交，以及与基准提交有差异的 `.md`、`.html` 文件的 SHA-256，运行后用同一基准再取一次。两次结果不同即命中，因此派发前已有的未提交改动不会误报，Codex 擅自提交的改动也能查出。范围包括顶层工作区、`--work-dir` 所在仓库和已初始化的子仓库。
-3. **命中处理**：向标准错误流列出文件并返回退出码 `4`；Codex 自身失败时保留 Codex 的退出码。脚本不自动还原，因为用户可能在运行期间编辑了同类文件，由主控 agent 查看差异后处理。
-4. **不检查的情况**：`read-only` 沙盒、`--allow-doc-edits`（仅限用户明确要求）、非 Git 目录（打印告警），以及 `.scratch/` 和被 Git 忽略的文件，后者用于存放总结、评审报告和证据。
+### 流程
+
+1. **`before`**：读取任务单里的 `change-scope`，记录所有文件的指纹和 Git 引用，备份有未提交改动的文件，并生成附在任务单末尾的规则。可写任务缺少 `change-scope` 时不派发，返回退出码 `2`。返工单没有自己的范围时沿用 `task.md` 的。
+2. **`after`**：无论执行者成功、失败还是被中断都会运行。对比前后状态，写出 `report.json` 和只含本次改动的 `changes.diff`。有待处理项时返回 `4`，检查自身失败时返回 `2`；`run-codex.sh` 把两者都转成退出码 `4`，Codex 自身失败时保留 Codex 的退出码。
+3. **`accept` / `restore` / `status`**：逐个文件写明理由放行，或恢复到运行前的内容，`status` 用来确认没有遗留。放行一次只接受一个文件，避免一条命令全部放过。恢复前先把当前版本存到 `replaced/`。
+
+### 判定
+
+| 类型 | 条件 |
+| --- | --- |
+| `out-of-scope` | 文件不在 `change-scope` 内 |
+| `document` | 改动了 `.md`、`.html`，且没有 `--allow-doc-edits` |
+| `deleted` | 文件被删除，且没有 `may-delete` |
+| `shrunk` | 逐个改动块计算净减少的非空白字符，合计至少 300，并且达到原文的 10% 或 2000；没有 `may-shrink` |
+| `rewritten` | 删除至少 50 行，并且达到原文行数的一半；没有 `may-shrink` |
+| `git` | `HEAD`、分支或引用变化；后台抓取造成的远端引用更新除外 |
+
+按改动块计算，别处新增的内容就掩盖不了删除；按字符计算，长段落被删短也能发现。低于阈值的删减和内容改错仍由主控 agent 审 diff。
+
+### 边界
+
+- **数据位置**：保存在 Git 公共目录的 `worker-guard/` 下，权限 0700，14 天后自动清理。放在工作区之外，`git clean`、全文搜索和 `workspace-write` 沙盒里的执行者都碰不到。
+- **检查范围**：顶层工作区、`--work-dir` 所在仓库、已初始化的子仓库和本次任务的 worktree。`.scratch/` 和被 Git 忽略的文件不检查。
+- **大文件**：超过 50 MB 的文件只比较大小和修改时间，在 macOS 上用 APFS 克隆备份，无法克隆时报告没有备份。
+- **并行任务**：同一检出里的多个任务按各自的 `change-scope` 认领改动。已结束的任务只认领它结束时的版本，之后再被改动仍会报告。
+- **不自动恢复**：用户可能在运行期间编辑同一批文件，由主控 agent 判断。
+- **PowerShell**：`run-codex.ps1` 仍使用原来的 `.md`、`.html` 前后比对，不检查范围和删减。
+
+### 接入新的执行者
+
+把 `worker_guard.py` 复制到新 Skill 的 `scripts/`，在启动脚本里做三件事：启动前运行 `before`，把运行目录里的 `rules.md` 附到任务单末尾，结束后运行 `after` 并把非零结果转成待审状态。判定规则不需要重写。
 
 ## 额度硬下限、模型选择与速度档位策略
 
@@ -99,8 +126,9 @@
 | `SKILL.md` | 角色边界、工作区上溯、冷热布局、额度与默认模型及默认标准档摘要与五阶段编排协议 |
 | `README.md` | 中英文入口说明、参数契约与目录结构概览 |
 | `scripts/run-codex.sh` | macOS / Linux Bash 启动器：路径组装与守卫、superproject 上溯、`info/exclude` 注册、额度拦截与默认模型、默认标准档位与 `/tmp/` 巡检 |
-| `scripts/run-codex.ps1` | Windows PowerShell 对等启动器，保持全部参数、守卫、额度拦截与默认模型及默认标准档位逻辑一致 |
-| `tests/test_doc_gate.py` | 用模拟的 `codex` 验证 `run-codex.sh` 的 Markdown 与 HTML 改动门禁 |
+| `scripts/run-codex.ps1` | Windows PowerShell 对等启动器，保持全部参数、守卫、额度拦截与默认模型及默认标准档位逻辑一致；改动检查只覆盖 `.md` 与 `.html` |
+| `scripts/worker_guard.py` | 改动检查：范围、大段删减、文档和 Git 变化，以及放行与恢复 |
+| `tests/test_doc_gate.py` | 用模拟的 `codex` 验证 `run-codex.sh` 接入的改动检查 |
 | `resources/implementation-task.md` | 新功能与重构任务契约模板（含 `CODEX_ARTIFACTS_DIR` 与 `CODEX_BUILD_DIR` 约束） |
 | `resources/bugfix-task.md` | 缺陷排查与最小修复任务契约模板 |
 | `resources/research-task.md` | `--sandbox read-only` 只读调研与审计任务契约模板 |
@@ -114,5 +142,5 @@
 1. **可移植性与泄露核查**：扫描 `skills/dispatch-codex-worker/` 与本文档，确认不存在真实业务项目名称、私有主机绝对路径（如个人主目录硬编码路径）、真机序列号或内部接口，且各相对资源路径有效；确认 `SKILL.md`、`README.md` 与启动脚本提示语以「主控 agent」指代发起派发并负责验收的角色，宿主名称只出现在并列的宿主参数示例和兼容宿主列表中。
 2. **脚本语法与路径守卫**：在 macOS / Linux 运行 `bash -n scripts/run-codex.sh`；在测试环境验证子仓库 `--work-dir` 自动上溯至顶层工作区、入口守卫拦截 `/tmp/` 与 `.codex-tasks/` 及子模块 `.scratch/`、`--allow-external-paths` 放行、缺失 `.git/info/` 时的排除注册与后置 `/tmp/` 告警。
 3. **额度硬下限、模型选择与速度档位验证**：使用测试控制变量（`CODEX_SESSIONS_DIR`、`CODEX_NOW_EPOCH`、`CODEX_DRY_RUN`），验证 `primary` 或 `secondary` 在重置前剩余 `<= 2%` 时无论 `--model` 或 `--speed-tier` 为何值、也无论快照是否超过 `6` 小时均以退出码 `3` 硬拦截，且越过 `resets_at` 后自动放行；验证默认派发及 `--model auto` 在不同周额度余量与无日志场景下均输出 `--model gpt-6.2-sol` 与 `model_reasoning_effort="xhigh"`，显式 `--model <slug>` 正常覆盖并打印 `override=user`；验证默认派发及 `--speed-tier auto` 均输出 `service_tier="default"`，仅显式指定 `fast|ultrafast` 时打印 `override=user`。
-4. **Markdown 与 HTML 改动门禁**：运行 `python3 skills/dispatch-codex-worker/tests/test_doc_gate.py`。
+4. **改动检查**：运行 `python3 -B scripts/test_worker_guard.py` 和 `python3 -B skills/dispatch-codex-worker/tests/test_doc_gate.py`。改了 `worker_guard.py` 要同步到所有派发 Skill，并一起运行 `dispatch-opencode` 的测试。
 5. **真实短探针与跨平台说明**：在有可用凭据的宿主环境可执行一次 `--sandbox read-only --reasoning-effort low` 短探针确认 `-c service_tier="..."` 正常生效；在缺少 `pwsh` 的非 Windows 环境无法运行 `run-codex.ps1` 时，需明确标注 PowerShell 脚本未执行。

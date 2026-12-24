@@ -11,6 +11,11 @@
 ## 2. Root-Cause Hypothesis & Scope
 - **Suspected Location(s)**:
   - `path/to/file` (around function/lines ...)
+- **Allowed Changes** (checked by the launcher; include the regression test, add `may-shrink` or `may-delete` after a path only when the fix removes content):
+  ```change-scope
+  path/to/file
+  tests/**
+  ```
 - **Strict Constraints**:
   - Keep the fix minimal, targeted, and surgical — do NOT bundle unrelated refactoring or formatting sweeps.
   - Add or update a regression test covering this exact bug.
@@ -22,7 +27,7 @@
 - **Forbidden Paths**: Do NOT cite `/tmp/` paths as evidence links in your final summary; do NOT write to or modify `.codex-tasks/`; do NOT create `.scratch/` or `.codex-tasks/` inside any Git submodule.
 
 ## 4. Fix Plan
-1. Confirm the root cause in code (if the actual root cause differs from the hypothesis above, fix the real root cause and explain clearly in your summary).
+1. Confirm the root cause in code (if the actual root cause differs from the hypothesis above, fix the real root cause and explain clearly in your summary; if that needs a file outside the allowed changes, stop and report it).
 2. Apply the minimal fix: ...
 3. Add/update regression test in: ...
 
