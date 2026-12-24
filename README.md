@@ -37,7 +37,7 @@
 
 > `clarify-thought` 迁移自独立仓库 `Viva5649/clarify-skill`，原作者 riiiku（MIT，署名保留在 `skills/clarify-thought/LICENSE`）。
 >
-> `docs/design/` 下是 `audit-docs-landscape` 等 10 个 skill 的设计说明，解释设计思路和边界，运行时行为以各自的 SKILL.md 为准。
+> `docs/design/` 下是 `audit-docs-landscape` 等 11 个 skill 的设计说明，解释设计思路和边界，运行时行为以各自的 SKILL.md 为准。
 
 ---
 
