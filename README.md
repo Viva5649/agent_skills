@@ -5,7 +5,7 @@
 本文档记录本机（macOS）当前的 skill 全貌，分三层：仓库自建、全局安装、项目级。全局安装的 skill 由 [`skillctl`](#六用-skillctl-管理全局-skill) 按仓库根目录的 `skills.json` 安装，来源仓库以它为准。
 
 - 自建 skill：19 个（`skills/`）
-- 全局安装：65 个（`~/.agents/skills/`，`~/.claude/skills/` 和 `~/.gemini/config/skills/` 下是指向它的软链接）
+- 全局安装：62 个（`~/.agents/skills/`，`~/.claude/skills/` 和 `~/.gemini/config/skills/` 下是指向它的软链接）
 - 项目级：9 个（`personal_ai_infrastructure/.claude/skills/`）
 - 外部聚合：6 个仓库，共 139 个 skill（`third_party/`）
 - 规则文件：3 份（`rules/`），跨机器共用，见「七」
@@ -73,7 +73,6 @@
 | `codebase-documenter` | 代码库文档撰写。README、架构说明、API 文档、上手指南 | [ailabs-393/ai-labs-claude-skills](https://github.com/ailabs-393/ai-labs-claude-skills) | ❌ |
 | `reverse-engineer-anything` | 逆向工程。从成品或运行时证据分析原生、托管、Electron、固件、浏览器与 Linux 桌面应用目标，可反编译代码、比对版本或指导重建 | [morluto/rea](https://github.com/morluto/rea) | ❌ |
 | `smell` | 架构坏味道与复杂度热点检测，输出反模式违规的 markdown 报告 | [smallnest/goal-workflow](https://github.com/smallnest/goal-workflow) | ❌ |
-| `refactor` | 按 Martin Fowler 的重构目录改善代码，处理坏味道、提炼函数、简化条件，不改变行为 | [smallnest/goal-workflow](https://github.com/smallnest/goal-workflow) | ❌ |
 | `ce-code-review` | 审查指定 diff 或 PR 的 bug、回归、测试与规范问题，也能把审查结论直接改到本地 | [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) | ✅ |
 | `ce-doc-review` | 用多个角色视角审阅需求、计划或规格文档 | [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) | ✅ |
 | `ce-simplify-code` | 实现完成、评审之前，简化刚改动的代码，提升清晰度、复用与效率，不改变行为 | [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) | ✅ |
@@ -89,7 +88,6 @@
 | Skill | 用途 | 源仓库 | `third_party/` 收录 |
 |---|---|---|:---:|
 | `hv-analysis` | 横纵分析法深度研究。纵轴追从诞生到当下的因果历程，横轴做竞品对比并交叉出洞察，必须联网取证，默认交付万字级 PDF 和 Markdown，也可按需输出 HTML | [KKKKhazix/khazix-skills](https://github.com/KKKKhazix/khazix-skills) | ✅ |
-| `aihot` | 查询 AIHOT 中文 AI 资讯、精选、热点与日报，走匿名只读 API | [KKKKhazix/khazix-skills](https://github.com/KKKKhazix/khazix-skills) | ✅ |
 | `notecraft` | NotebookLM 自动化。建笔记本、加源、生成播客/视频/幻灯片/闪卡 | [icebear0828/notebooklm-client](https://github.com/icebear0828/notebooklm-client) | ❌ |
 | `youtube-downloader` | 基于 yt-dlp 下载 YouTube 及 1000+ 站点视频 | [crazynomad/skills](https://github.com/crazynomad/skills) | ❌ |
 | `deep-research-with-verification` | 带独立事实核查的深度研究 | [Viva5649/agent_skills](https://github.com/Viva5649/agent_skills) | 本仓库 |
@@ -98,7 +96,6 @@
 
 | Skill | 用途 | 源仓库 | `third_party/` 收录 |
 |---|---|---|:---:|
-| `humanizer` | 改写 AI 腔文本，去除套话、虚高措辞、重复结构，保持原意不变 | [blader/humanizer](https://github.com/blader/humanizer) | ❌ |
 | `tech-doc-style-chinese` | 中文技术写作规范。撰写、改写、校对技术文档、API 说明、界面文案与运维手册，克制、准确、可扫读 | [Fenng/Tech-Doc-Style-Chinese](https://github.com/Fenng/Tech-Doc-Style-Chinese) | ❌ |
 | `guizang-ppt-skill` | 横向翻页网页 PPT（单 HTML），含 WebGL 背景与演讲者视图，两种风格 | [op7418/guizang-ppt-skill](https://github.com/op7418/guizang-ppt-skill) | ❌ |
 | `huashu-design` | HTML 高保真原型、幻灯片、动画、可视化，新设计强制先出三稿供选 | [alchaincyf/huashu-design](https://github.com/alchaincyf/huashu-design) | ❌ |
@@ -198,12 +195,11 @@
 | [ego lite](https://lite.ego.app/)（应用内置，无公开仓库） | `ego-browser` |
 | [icebear0828/notebooklm-client](https://github.com/icebear0828/notebooklm-client) | `notecraft` |
 | [crazynomad/skills](https://github.com/crazynomad/skills) | `youtube-downloader` |
-| [blader/humanizer](https://github.com/blader/humanizer) | `humanizer` |
 | [op7418/guizang-ppt-skill](https://github.com/op7418/guizang-ppt-skill) | `guizang-ppt-skill` |
 | [alchaincyf/huashu-design](https://github.com/alchaincyf/huashu-design) | `huashu-design` |
 | [joeseesun/qiaomu-goal-meta-skill](https://github.com/joeseesun/qiaomu-goal-meta-skill) | `qiaomu-goal-meta-skill` |
 | [ailabs-393/ai-labs-claude-skills](https://github.com/ailabs-393/ai-labs-claude-skills) | `codebase-documenter` |
-| [smallnest/goal-workflow](https://github.com/smallnest/goal-workflow) | `smell`、`refactor` |
+| [smallnest/goal-workflow](https://github.com/smallnest/goal-workflow) | `smell` |
 | [humanlayer/skills](https://github.com/humanlayer/skills) | `show-me` |
 | [emilkowalski/skills](https://github.com/emilkowalski/skills) | `apple-design`、`emil-design-eng` |
 | [Fenng/Tech-Doc-Style-Chinese](https://github.com/Fenng/Tech-Doc-Style-Chinese) | `tech-doc-style-chinese` |

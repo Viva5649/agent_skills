@@ -130,8 +130,8 @@
     },
     "KKKKhazix/khazix-skills:aihot": {
       "name": "aihot",
-      "state": "present",
-      "updated_at": "2026-09-28T23:34:15+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T23:41:02+08:00"
     },
     "KKKKhazix/khazix-skills:hv-analysis": {
       "name": "hv-analysis",
@@ -270,8 +270,8 @@
     },
     "blader/humanizer:.": {
       "name": "humanizer",
-      "state": "present",
-      "updated_at": "2026-09-28T23:38:41+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T23:35:00+08:00"
     },
     "crazynomad/skills:youtube-downloader": {
       "name": "youtube-downloader",
@@ -471,8 +471,8 @@
     },
     "smallnest/goal-workflow:skills/refactor": {
       "name": "refactor",
-      "state": "present",
-      "updated_at": "2026-10-01T11:34:36+08:00"
+      "state": "removed",
+      "updated_at": "2026-12-25T23:39:49+08:00"
     },
     "smallnest/goal-workflow:skills/smell": {
       "name": "smell",
