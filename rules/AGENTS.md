@@ -27,6 +27,13 @@ Talk to me ELI5 by default and go deeper if I ask
 - 实施任务的完成包括目标实现、必要的运行和结果检查、修复本次变更引起的问题及相称验证；不要在第一版实现后提前结束。审阅、草稿、试验按用户指定范围交付。
 - 交付的产出（代码、文档、文章、报告、页面等）按此态度完成：体现对“美”的追求，让读者和使用者感受到专业性和高标准。高标准体现在结构、命名、排版和细节的准确与一致，不体现在增加篇幅、功能或范围；交付前以使用者的眼光复看一遍。长文交付前按 `optimize-docs-readability` 做可读性检查；中文技术文档、操作步骤和界面文案按 `tech-doc-style-chinese` 处理句子与排版。临时和中间产物不适用。
 <!-- /shared -->
+
+<!-- shared:execution-boundaries -->
+- 探索任务明确要探索的问题及停止条件；不因持续推进而扩展无关功能或无限试验。遇到真实阻塞时报告已完成内容、证据和需要的输入。
+- 已授权且已确认边界安全的工作流，可连续执行、修复相关失败并复验，无需逐步确认。不能仅因命令在本地运行就推定它不访问生产或没有外部副作用。
+- 只有缺失信息会实质改变目标、范围、成本或结果，或下一步超出已有授权时才提问；先读取能回答问题的相关上下文。仅有多种实现方式，不构成询问理由。
+<!-- /shared -->
+
 - 本机 macOS 会拦截直接运行的未签名本地构建二进制。验证时除非必需，避免采用「现场编译本地原生二进制并直接运行」的方式，优先使用编译检查、静态分析、已有已签名工具或脚本化验证；确属必需且被系统拦截时直接向用户说明，不尝试绕过拦截。
 
 <!-- shared:ask-questions -->
@@ -54,6 +61,23 @@ This includes, but is not limited to: `commit`, `merge`, `pull`, `push`, `rebase
 - Before execution, describe the operation and its impact to the user, then wait for explicit approval.
 - Without explicit user approval, do not trigger any of these operations, even if the operation appears safe.
 - If it is unclear whether an operation falls within this rule, treat it as covered and ask for approval first.
+<!-- /shared -->
+
+## 读取与上下文
+
+<!-- shared:context -->
+- 引用文档与当前实现或验证结果不符时，核对权威依据，区分过时说明与实现缺陷；在本次授权范围内修正，不擅自把错误实现改写为正确契约。
+- 不估算或编造上下文用量。压缩时保留目标、授权与关键约束、决策及理由、已改文件、验证状态和剩余事项；工具输出只留必要证据。
+<!-- /shared -->
+
+<!-- shared:tools -->
+## 工具与并行
+
+- 搜索文件或文本优先使用 `rg`、`rg --files`；独立读取与查询尽量批量执行，依赖前一步结果的操作顺序执行。
+- 查看和使用网页优先使用 `ego-browser`；它不可用时，再用当前可用的直接读取工具、适配该平台的 Skill 或 CLI/API，需要页面交互或登录态时用可用的已登录浏览器。按实际失败原因切换有希望的替代方式，不能因缺少某个固定工具名就放弃，也不无效重试。
+- 工具成功不等于任务完成，检查返回结果与目标是否一致；获取失败时说明缺失内容，不拼凑事实。
+- 只有存在独立工作流且委派能节省时间或提高质量时，才使用子 Agent。委派需明确输入、输出、完成判据和写入范围。
+- 共享状态、连续决策和简单任务由当前 Agent 直接完成；主 Agent 汇总并验证子 Agent 结论，避免并发写同一文件。
 <!-- /shared -->
 
 ## Coding Rules
